@@ -4,11 +4,12 @@ import { Icon } from '../components/Icon';
 import { ItemSheet, openItem, type OpenItem } from '../components/ItemSheet';
 import { amountText, Basket, ByAisle, inShopOrder, isTicked, ItemRow, nameOf } from '../components/ListRows';
 import { SharingLink } from '../components/SharingLink';
+import { SwipeRow } from '../components/SwipeRow';
 import { Tile } from '../components/Tile';
-import { haveAtHome } from '../data/home';
-import { moveToDetailed, tick } from '../data/lists';
+import { alreadyHave, moveToDetailed, putBack, tick } from '../data/lists';
 import { addManualItems, setStatus, type Settings } from '../data/store';
 import type { ListLine } from '../domain/combine';
+import { useRowActions } from './useRowActions';
 import { useWeekList } from './useWeekList';
 
 interface Props {
@@ -24,6 +25,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
   const [hideTicked, setHideTicked] = useState(false);
   const [open, setOpen] = useState<OpenItem | null>(null);
   const [added, setAdded] = useState<{ week: string; itemKeys: string[] } | null>(null);
+  const { got, remove, toast } = useRowActions(week, country);
 
   const rows = inShopOrder(list?.rows ?? [], country);
   const quick = inShopOrder(list?.quick ?? [], country);
@@ -31,6 +33,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
   const visible = hideTicked ? toBuy : quick;
   const toCheck = rows.filter((r) => r.status.state === 'check');
   const atHome = rows.filter((r) => r.status.state === 'at-home');
+  const leftOut = rows.filter((r) => r.status.state === 'off');
 
   const names = (some: typeof rows) => some.map((r) => nameOf(r.line, country)[0]).join(', ');
   const justAdded = rows.filter((r) => added?.week === week && added.itemKeys.includes(r.itemKey));
@@ -38,17 +41,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
   const hadIt = names(justAdded.filter((r) => r.status.state === 'at-home'));
 
   const need = (line: ListLine) => void setStatus(week, line.key, 'to-buy', null);
-  const have = async (line: ListLine) => {
-    // Cupboard items are kept as "some", not as the spoonful a recipe needs.
-    await haveAtHome({
-      ...line,
-      name: line.nameEn,
-      key: line.key.replace(/:[^:]*$/, ':none'),
-      amount: null,
-      unit: null,
-    });
-    await setStatus(week, line.key, 'none', null);
-  };
+  const have = (line: ListLine) => void alreadyHave(week, line);
 
   return (
     <>
@@ -95,7 +88,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
               </button>
             )}
           </div>
-          <p className="hint">Tap an item to choose a store and product for it.</p>
+          <p className="hint">Swipe right when you have it, or left to delete it. Tap it to choose a store.</p>
         </>
       )}
 
@@ -108,6 +101,8 @@ export function ListScreen({ week, setWeek, settings }: Props) {
             priced={false}
             tick={() => void tick(week, row)}
             open={() => setOpen(openItem(row))}
+            got={() => void got(row)}
+            remove={() => remove(row.line)}
           />
         )}
       </ByAisle>
@@ -122,7 +117,11 @@ export function ListScreen({ week, setWeek, settings }: Props) {
             {toCheck.map(({ line }) => {
               const [name, second] = nameOf(line, country);
               return (
-                <li key={line.key} className="row">
+                <SwipeRow
+                  key={line.key}
+                  right={{ icon: 'home', text: 'Have it', act: () => have(line) }}
+                  left={{ icon: 'bin', text: 'Delete', act: () => remove(line) }}
+                >
                   <Tile id={line.ingredientId} aisle={line.aisle} />
                   <div className="row-text">
                     <span className="name">{name}</span>
@@ -130,14 +129,14 @@ export function ListScreen({ week, setWeek, settings }: Props) {
                     <span className="from">{amountText(line) || 'To taste'}</span>
                   </div>
                   <div className="row-choices">
-                    <button className="button small" type="button" onClick={() => void have(line)}>
+                    <button className="button small" type="button" onClick={() => have(line)}>
                       Have it
                     </button>
                     <button className="button small" type="button" onClick={() => need(line)}>
                       Need it
                     </button>
                   </div>
-                </li>
+                </SwipeRow>
               );
             })}
           </ul>
@@ -166,9 +165,40 @@ export function ListScreen({ week, setWeek, settings }: Props) {
         </details>
       )}
 
-      {list && open && (
-        <ItemSheet key={open.key} open={open} list={list} week={week} country={country} close={() => setOpen(null)} />
+      {leftOut.length > 0 && (
+        <details className="group">
+          <summary>
+            Left out this week <span>{leftOut.length}</span>
+          </summary>
+          <ul className="card rows">
+            {leftOut.map(({ line }) => (
+              <li key={line.key} className="row">
+                <Tile id={line.ingredientId} aisle={line.aisle} />
+                <div className="row-text">
+                  <span className="name">{nameOf(line, country)[0]}</span>
+                  <span className="from">{amountText(line) || 'To taste'}</span>
+                </div>
+                <button className="button small" type="button" onClick={() => void putBack(week, line)}>
+                  Put back
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
+
+      {list && open && (
+        <ItemSheet
+          key={open.key}
+          open={open}
+          list={list}
+          week={week}
+          country={country}
+          remove={remove}
+          close={() => setOpen(null)}
+        />
+      )}
+      {toast}
     </>
   );
 }

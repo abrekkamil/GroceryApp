@@ -393,7 +393,7 @@ test('searching banana offers the bananas of every store, and one can be chosen'
   await expect(sheet.getByRole('button', { name: /^Choose Bananas.* at (Tesco|Aldi|Asda|Morrisons)$/ })).toHaveCount(4);
   await expect(sheet.getByText('£0.68', { exact: true })).toBeVisible();
   await sheet.getByRole('button', { name: /at Aldi$/ }).click();
-  await expect(sheet.getByRole('status')).toHaveText('Banana is on your detailed list, from Aldi.');
+  await expect(sheet.getByRole('status')).toHaveText('On your detailed list: Banana, from Aldi.');
 
   // It stays open for the next one.
   await expect(sheet.getByLabel('Search products')).toHaveValue('');
@@ -635,6 +635,192 @@ test('opens and ticks without a signal', async ({ page, context, browserName }) 
   await page.goto('./#/list');
   await page.reload();
   await row(page, 'Onion, 3 (450 g)').click();
+  // A tick is shown once it is saved.
+  await expect(row(page, 'Onion, 3 (450 g)')).toBeChecked();
   await page.reload();
   await expect(row(page, 'Onion, 3 (450 g)')).toBeChecked();
+});
+
+test('apples can be Gala or Pink Lady, with the price of that kind', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-24T10:00:00'));
+  await page.goto('./#/list');
+  await page.getByLabel('Add an item').fill('4 apples');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Details of Apple' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('button', { name: 'Any kind' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet.getByRole('button', { name: /^Choose Gala apples, 6 at Aldi/ })).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Pink Lady', exact: true }).click();
+  await expect(sheet.getByRole('heading', { name: /^Pink Lady apples/ })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /Gala apples/ })).toHaveCount(0);
+  await sheet.getByRole('button', { name: /^Choose Pink Lady apples, 6 at Aldi/ }).click();
+  await page.getByRole('link', { name: 'Detailed', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Price of Pink Lady apples: £2.85' })).toBeVisible();
+
+  // A kind without a price says so, and takes one for a pack of six.
+  await page.getByRole('button', { name: 'Details of Pink Lady apples' }).click();
+  await sheet.getByRole('button', { name: 'Jazz', exact: true }).click();
+  await expect(sheet.getByText('No price yet')).toHaveCount(4);
+  await sheet.getByRole('button', { name: 'Add a price at Aldi' }).click();
+  await sheet.getByPlaceholder('0.00').fill('2.20');
+  await sheet.getByLabel('Pack size (optional)').fill('6');
+  await expect(sheet.getByLabel('Pack size unit')).toHaveValue('piece');
+  await sheet.getByRole('button', { name: 'Save price' }).click();
+  await expect(sheet.getByRole('button', { name: /^Choose Jazz apples, 6 at Aldi/ })).toContainText('£2.20');
+});
+
+test('a second kind found by searching goes on the list next to the first', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-24T10:00:00'));
+  await page.goto('./#/detailed');
+  await page.getByRole('button', { name: 'Find a product' }).click();
+  const sheet = page.getByRole('dialog');
+  const search = sheet.getByLabel('Search products');
+  await search.fill('gala');
+  await sheet.getByRole('button', { name: /^Choose Gala apples.* at Aldi/ }).click();
+  await expect(sheet.getByRole('status')).toHaveText('On your detailed list: Gala apples, from Aldi.');
+  await search.fill('2 apples');
+  await sheet.getByRole('button', { name: 'Pink Lady', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Choose Pink Lady apples.* at Morrisons/ }).click();
+  await expect(sheet.getByRole('status')).toHaveText('On your detailed list: Pink Lady apples, from Morrisons.');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Details of Gala apples' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Details of Pink Lady apples' })).toContainText('300 g');
+});
+
+/** Drags a row sideways with the mouse, which both browsers treat like a finger. */
+async function drag(page: Page, name: string | RegExp, by: number) {
+  const item = row(page, name).locator('xpath=ancestor::li');
+  // Clear of the message at the bottom.
+  await item.evaluate((li) => li.scrollIntoView({ block: 'center' }));
+  const box = (await item.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + by / 2, y + 2, { steps: 4 });
+  await page.mouse.move(x + by, y + 3, { steps: 4 });
+  await page.mouse.up();
+}
+
+test('swiping left deletes an item, and undo brings it back', async ({ page }) => {
+  await quickAdd(page, 'milk', 'butter');
+  await drag(page, 'Butter', -200);
+  await expect(row(page, 'Butter')).toHaveCount(0);
+  await expect(row(page, 'Semi-skimmed milk')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(row(page, 'Butter')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+
+  await drag(page, 'Butter', -200);
+  await expect(row(page, 'Butter')).toHaveCount(0);
+  await page.reload();
+  await expect(row(page, 'Semi-skimmed milk')).toBeVisible();
+  await expect(row(page, 'Butter')).toHaveCount(0);
+});
+
+test('a deleted item does not slide back into view', async ({ page }) => {
+  await quickAdd(page, 'milk', 'butter');
+  await expect(row(page, 'Butter')).toBeVisible();
+  // Looks at every frame: once the row has left, it must stay away.
+  await page.evaluate(() => {
+    const seen = { gone: false, back: false };
+    Object.assign(window, { seen });
+    const look = () => {
+      const butter = [...document.querySelectorAll('.swipe > .row')].find((r) => r.textContent?.includes('Butter'));
+      const right = butter?.getBoundingClientRect().right ?? 0;
+      if (right < 40) seen.gone = true;
+      else if (seen.gone) seen.back = true;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await drag(page, 'Butter', -200);
+  await expect(row(page, 'Butter')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { seen: object }).seen)).toEqual({ gone: true, back: false });
+});
+
+test('swiping right ticks an item, bought or already at home', async ({ page }) => {
+  await quickAdd(page, '250 g butter', 'milk');
+  await moveAll(page);
+  await expect(total(page)).toContainText('£3.70');
+  await drag(page, 'Butter, 250 g', 200);
+  await expect(row(page, 'Butter, 250 g')).toBeChecked();
+  await expect(total(page)).toContainText('Left to buy£1.75');
+
+  await page.getByRole('button', { name: 'I already had it' }).click();
+  await expect(row(page, 'Butter, 250 g')).toHaveCount(0);
+  await expect(total(page)).toContainText('0 of 1');
+  await page.goto('./#/home');
+  await expect(page.getByText('Butter')).toBeVisible();
+
+  await page.goto('./#/detailed');
+  await drag(page, 'Semi-skimmed milk', 200);
+  await expect(row(page, 'Semi-skimmed milk')).toBeChecked();
+  await drag(page, 'Semi-skimmed milk', 200);
+  await expect(row(page, 'Semi-skimmed milk')).not.toBeChecked();
+});
+
+test('a short drag does nothing, and a tap still opens the item', async ({ page }) => {
+  await quickAdd(page, 'milk');
+  await drag(page, 'Semi-skimmed milk', -50);
+  await drag(page, 'Semi-skimmed milk', 50);
+  await expect(row(page, 'Semi-skimmed milk')).not.toBeChecked();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Details of Semi-skimmed milk' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test("a recipe's ingredient can be left out for the week and put back", async ({ page }) => {
+  await addRecipe(page, 'Soup', ['3 onions', '2 tbsp olive oil']);
+  await plan(page, 'Soup', 'Monday');
+  await page.goto('./#/list');
+  await page.getByRole('button', { name: 'Details of Onion' }).click();
+  await page.getByRole('button', { name: 'Delete from this list' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row(page, /Onion/)).toHaveCount(0);
+  await page.locator('summary', { hasText: 'Left out this week' }).click();
+  await page.getByRole('button', { name: 'Put back' }).click();
+  await expect(row(page, 'Onion, 3 (450 g)')).toBeVisible();
+});
+
+test('a real finger can swipe a row and still scroll the page', async ({ page, context, browserName }) => {
+  test.skip(browserName === 'webkit', 'Only Chromium lets a test touch the screen. Check on a real iPhone.');
+  await quickAdd(page, 'milk', 'butter', 'eggs', 'bread', 'rice', 'sugar', 'bananas', 'carrots', 'tuna', 'passata');
+  const finger = await context.newCDPSession(page);
+  const swipe = async (name: string, dx: number, dy: number) => {
+    await row(page, name).scrollIntoViewIfNeeded();
+    const box = (await row(page, name).locator('xpath=ancestor::li').boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const at = (n: number) => [{ x: x + (dx * n) / 10, y: y + (dy * n) / 10 }];
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+    for (let n = 1; n <= 10; n++) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(n) });
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await swipe('Banana', 0, -250);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await swipe('Banana', -220, 12);
+  await expect(row(page, 'Banana')).toHaveCount(0);
+  await swipe('Carrot', 220, 12);
+  await expect(row(page, 'Carrot')).toBeChecked();
+});
+
+test('water can be added, still or sparkling', async ({ page }) => {
+  await quickAdd(page, 'water');
+  await expect(row(page, 'Water')).toBeVisible();
+  await page.getByRole('button', { name: 'Details of Water' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sparkling', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toContainText('Sparkling water');
+});
+
+test('says which Coop its prices are from', async ({ page }) => {
+  await inItaly(page);
+  await quickAdd(page, '500 g spaghetti');
+  await page.getByRole('button', { name: 'Details of Spaghetti' }).click();
+  const coop = page.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Coop' });
+  await expect(coop).toContainText('Found online 23 Dec at Unicoop Etruria');
 });

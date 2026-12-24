@@ -2,21 +2,26 @@ import { useState } from 'react';
 import { confirmPrice, removeProduct } from '../data/prices';
 import { choicesFor, type Choice } from '../domain/choices';
 import { formatMoney, formatRate } from '../domain/format';
+import { ingredientById } from '../domain/ingredients';
 import type { Need, PriceBook, Product } from '../domain/pricing';
 import { storeById } from '../domain/stores';
-import type { Country, Ingredient } from '../domain/types';
+import type { Country, Ingredient, Unit } from '../domain/types';
 import { shortDate } from '../domain/week';
 import { Icon } from './Icon';
 import { PriceForm } from './PriceForm';
 
 /** Where a price came from and when. Every price shown has one of these. */
-function origin({ price, product, old }: Pick<Choice, 'price' | 'product' | 'old'>): string {
+function origin({ price, product, old, storeId }: Pick<Choice, 'price' | 'product' | 'old' | 'storeId'>): string {
   const seen = shortDate(price.seenOn);
   const kind =
     price.type === 'normal'
       ? ''
       : `${price.type === 'offer' ? 'Offer' : 'Card price'}${price.validTo ? ` until ${shortDate(price.validTo)}` : ', end date not known'}. `;
-  const from = price.source === 'user' ? `Your price, ${seen}` : `Found online ${seen}`;
+  const whose = storeById.get(storeId)?.onlineFrom;
+  const from =
+    price.source === 'user'
+      ? `Your price, ${seen}`
+      : `Found online ${seen}${whose ? ` at ${whose}` : ''}${price.unsure ? '. Check in store' : ''}`;
   return `${product.ownBrand ? '' : 'Brand. '}${kind}${from}${old ? '. Check it is still right' : ''}`;
 }
 
@@ -30,7 +35,8 @@ export function ProductChoices(props: {
   ingredient: Ingredient | undefined;
   /** The one on the detailed list now. */
   current: { storeId: string; productId: string | null } | null;
-  choose: (storeId: string, productId: string | null) => void;
+  /** Of the products of several kinds, `itemKey` says which kind was chosen. */
+  choose: (choice: { storeId: string; productId: string | null; itemKey: string }) => void;
   /** Lets prices be typed here too, starting at this store if there is one. */
   edit?: { start: string | null; saved: () => void };
 }) {
@@ -44,13 +50,16 @@ export function ProductChoices(props: {
   // Packs have no size of their own, so a price is kept by weight or volume.
   const unit = need.unit && need.unit !== 'pack' && need.unit !== 'tin' ? need.unit : (ingredient?.base ?? 'piece');
 
-  const form = (storeId: string, start: Pick<Product, 'packSize' | 'loose'>) => (
+  const gPerPiece = ingredient?.count?.unit === 'piece' ? ingredient.count.g : undefined;
+
+  const form = (storeId: string, start: Pick<Product, 'packSize' | 'loose'> & { packUnit?: Unit }, one?: Product) => (
     <PriceForm
       store={storeById.get(storeId)!}
       country={country}
-      itemKey={need.itemKey}
-      name={name}
+      itemKey={one?.itemKey ?? need.itemKey}
+      name={ingredientById.get(one?.itemKey ?? '')?.en ?? name}
       unit={unit}
+      gPerPiece={gPerPiece}
       start={start}
       saved={() => {
         setEditing(null);
@@ -58,14 +67,10 @@ export function ProductChoices(props: {
       }}
     />
   );
-  const usual = {
-    packSize:
-      choices.find((c) => c.product.packSize && !c.product.loose)?.product.packSize ??
-      ingredient?.per?.pack ??
-      ingredient?.per?.tin ??
-      null,
-    loose: false,
-  };
+  const pack = choices.find((c) => c.product.packSize && !c.product.loose)?.product;
+  const usual = pack
+    ? { packSize: pack.packSize, packUnit: pack.packUnit, loose: false }
+    : { packSize: ingredient?.per?.pack ?? ingredient?.per?.tin ?? null, loose: false };
 
   return (
     <ul className="stores">
@@ -81,7 +86,7 @@ export function ProductChoices(props: {
                 className="store-row"
                 aria-pressed={chosen}
                 aria-label={`Choose ${c.product.name} at ${store.name}`}
-                onClick={() => choose(c.storeId, id)}
+                onClick={() => choose({ storeId: c.storeId, productId: id, itemKey: c.product.itemKey })}
               >
                 <span className="store-badge" data-store={c.storeId} aria-hidden="true">
                   {store.name.charAt(0)}
@@ -128,7 +133,7 @@ export function ProductChoices(props: {
             )}
             {edit && editing === id && (
               <>
-                {form(c.storeId, c.product)}
+                {form(c.storeId, c.product, c.product)}
                 {!id.startsWith('test-') && (
                   <button className="button small danger" type="button" onClick={() => void removeProduct(id)}>
                     Remove this product
@@ -152,7 +157,7 @@ export function ProductChoices(props: {
                 className="store-row"
                 aria-pressed={chosen}
                 aria-label={`Buy it at ${store.name}, no price yet`}
-                onClick={() => choose(id, null)}
+                onClick={() => choose({ storeId: id, productId: null, itemKey: need.itemKey })}
               >
                 <span className="store-badge" data-store={id} aria-hidden="true">
                   {store.name.charAt(0)}
@@ -180,7 +185,7 @@ export function ProductChoices(props: {
                 Use {formatMoney(last.price.pence, country)} from {shortDate(last.price.seenOn)}
               </button>
             )}
-            {edit && editing === id && form(id, last?.product ?? usual)}
+            {edit && editing === id && form(id, last?.product ?? usual, last?.product)}
           </li>
         );
       })}

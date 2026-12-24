@@ -1,6 +1,6 @@
 import { combine, groupId, type ListLine } from '../domain/combine';
 import { INGREDIENTS } from '../domain/ingredients';
-import { itemKeyOf, type StockItem } from '../domain/home';
+import { itemKeyOf, takeFrom, type StockItem } from '../domain/home';
 import { buildMatcher, type Matcher } from '../domain/match';
 import { linesOf, type Dish } from '../domain/cookbook';
 import { parseLine, parseRecipeText } from '../domain/parse';
@@ -15,6 +15,7 @@ import type {
   StatusState,
 } from '../domain/types';
 import { firstStores, storeById } from '../domain/stores';
+import { isOff } from '../domain/status';
 import { addDays, localDate, weekStart } from '../domain/week';
 import { db, newId } from './db';
 import type { DetailedItem } from './lists';
@@ -136,7 +137,8 @@ export async function addMeal(
   servings: number,
   slot: Slot = 'dinner',
 ): Promise<string> {
-  await forgetGone(weekStart(date));
+  const items = await db.recipeItems.where('recipeId').equals(recipeId).toArray();
+  await forgetGone(weekStart(date), items.map(groupId));
   const id = newId();
   await db.meals.add({ id, date, slot, recipeId, servings, updatedAt: Date.now(), deletedAt: null });
   return id;
@@ -159,20 +161,26 @@ export async function removeMeal(id: string): Promise<void> {
 
 // The list
 
-/** What is no longer on the list has left the detailed list too, so it starts on the quick one if it comes back. */
-async function forgetGone(week: string): Promise<void> {
-  const { lines, detailed } = await loadWeek(week);
-  const here = new Set(lines.map((l) => itemKeyOf(l.key)));
-  const gone = [...detailed.values()].filter((d) => d.on && !here.has(d.itemKey));
-  await db.detailed.bulkPut(gone.map((d) => ({ ...d, on: false, updatedAt: Date.now() })));
+/**
+ * Before items are added. What was left out comes back when it is asked for
+ * again. What is no longer on the list has left the detailed list too, so it
+ * starts on the quick one if it comes back.
+ */
+async function forgetGone(week: string, asked: string[]): Promise<void> {
+  const { lines, statuses, detailed } = await loadWeek(week);
+  const isBack = (l: ListLine) => asked.includes(itemKeyOf(l.key)) && isOff(l, statuses.get(l.key));
+  for (const line of lines.filter(isBack)) await setStatus(week, line.key, 'none', null);
+  const here = new Set(lines.filter((l) => !isBack(l)).map((l) => itemKeyOf(l.key)));
+  const gone = [...detailed.values()].filter((d) => (d.on || d.kind) && !here.has(d.itemKey));
+  await db.detailed.bulkPut(gone.map((d) => ({ ...d, on: false, kind: null, updatedAt: Date.now() })));
 }
 
 /** Returns what was added, by item. */
 export async function addManualItems(week: string, text: string): Promise<string[]> {
-  await forgetGone(week);
   const { matcher } = await loadIngredients();
-  const now = Date.now();
   const items = parseRecipeText(text, matcher);
+  await forgetGone(week, items.map(groupId));
+  const now = Date.now();
   await db.listItems.bulkAdd(
     items.map((parsed) => ({
       ...parsed,
@@ -240,10 +248,11 @@ export async function loadWeek(
   const free = new Map(stock.filter((s) => !s.deletedAt).map((s) => [s.key, s]));
   const earlier = planned.filter((m) => m.date < week);
   for (const { key, amount } of combine({ recipes, items, meals: earlier, manual: [], ingredients: byId })) {
-    const have = free.get(key);
-    if (!have || have.amount === null || amount === null) continue;
-    if (have.amount > amount) free.set(key, { ...have, amount: have.amount - amount });
-    else free.delete(key);
+    for (const taken of takeFrom(free, key, amount ?? 0)) {
+      const have = free.get(taken.key)!;
+      if (have.amount! > taken.amount) free.set(taken.key, { ...have, amount: have.amount! - taken.amount });
+      else free.delete(taken.key);
+    }
   }
 
   return {

@@ -42,6 +42,11 @@ export class FakeCloud {
     });
   }
 
+  /** The page still loads, as it does from an installed app, but the server is out of reach. */
+  cutOff(page: Page): void {
+    this.offline.add(page.context());
+  }
+
   async setOffline(page: Page, offline: boolean): Promise<void> {
     if (offline) this.offline.add(page.context());
     else this.offline.delete(page.context());

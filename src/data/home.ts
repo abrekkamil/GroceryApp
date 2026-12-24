@@ -1,5 +1,5 @@
 import { combine, groupId } from '../domain/combine';
-import { itemKeyOf, type StockItem } from '../domain/home';
+import { itemKeyOf, takeFrom, type StockItem } from '../domain/home';
 import { parseRecipeText } from '../domain/parse';
 import { convert } from '../domain/units';
 import { addDays } from '../domain/week';
@@ -43,7 +43,6 @@ export async function addStock(text: string): Promise<void> {
   const { matcher, byId } = await loadIngredients();
   const items = parseRecipeText(text, matcher).flatMap((parsed): NewStock[] => {
     const ingredient = parsed.ingredientId ? (byId.get(parsed.ingredientId) ?? null) : null;
-    if (ingredient?.ignore) return [];
     const id = groupId(parsed);
     const base = { ingredientId: ingredient?.id ?? null, name: ingredient?.en ?? parsed.name };
     if (parsed.amount === null || parsed.unit === null) {
@@ -83,7 +82,7 @@ export async function haveAtHome(line: NewStock): Promise<void> {
  * Returns how many.
  */
 export async function putAway(week: string, keys?: string[]): Promise<number> {
-  const { lines, statuses } = await loadWeek(week);
+  const { lines, statuses, detailed } = await loadWeek(week);
   const byKey = new Map(lines.map((l) => [l.key, l]));
   const bought = [...statuses.values()].filter((s) => s.state === 'bought' && (!keys || keys.includes(s.key)));
   const { byId } = await loadIngredients();
@@ -92,12 +91,15 @@ export async function putAway(week: string, keys?: string[]): Promise<number> {
     for (const status of bought) {
       const itemKey = itemKeyOf(status.key);
       const unit = status.key.slice(itemKey.length + 1);
-      const ingredient = byId.get(itemKey);
+      // Gala apples are put away as Gala, also when the list only said apples.
+      const kind = byId.get(detailed.get(itemKey)?.kind ?? '');
+      const ingredient = kind ?? byId.get(itemKey);
+      const homeKey = kind?.id ?? itemKey;
       const measured = status.amount !== null && unit !== 'none';
       await putStock({
-        key: measured ? status.key : `${itemKey}:none`,
+        key: `${homeKey}:${measured ? unit : 'none'}`,
         ingredientId: ingredient?.id ?? null,
-        name: byKey.get(status.key)?.nameEn ?? ingredient?.en ?? itemKey.replace(/^name=/, ''),
+        name: ingredient?.en ?? byKey.get(status.key)?.nameEn ?? itemKey.replace(/^name=/, ''),
         amount: measured ? status.amount : null,
         unit: measured ? (unit as StockItem['unit']) : null,
       });
@@ -124,13 +126,15 @@ export async function cookMeal(id: string): Promise<void> {
   await db.transaction('rw', db.stock, db.meals, async () => {
     const now = Date.now();
     const used: { key: string; amount: number }[] = [];
+    const stock = new Map((await loadStock()).map((s) => [s.key, s]));
     for (const need of needs) {
-      const have = await db.stock.get(need.key);
-      if (!have || have.deletedAt || !have.amount || need.amount === null) continue;
-      const amount = Math.min(have.amount, need.amount);
-      const left = tidy(have.amount - amount);
-      used.push({ key: need.key, amount });
-      await db.stock.update(need.key, { amount: left, deletedAt: left > 0 ? null : now, updatedAt: now });
+      for (const { key, amount } of takeFrom(stock, need.key, need.amount ?? 0)) {
+        const have = stock.get(key)!;
+        const left = tidy(have.amount! - amount);
+        used.push({ key, amount });
+        stock.set(key, { ...have, amount: left });
+        await db.stock.update(key, { amount: left, deletedAt: left > 0 ? null : now, updatedAt: now });
+      }
     }
     await db.meals.update(id, { cookedAt: now, used, updatedAt: now });
   });

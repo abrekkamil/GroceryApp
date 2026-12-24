@@ -29,7 +29,7 @@ const CHECKS: Record<string, Check> = {
     text(r.id) && date(r.date) && orMissing(slot)(r.slot) && text(r.recipeId) && positive(r.servings) && number(r.updatedAt),
   listItems: (r) => text(r.id) && date(r.week) && line(r) && number(r.updatedAt),
   listStatus: (r) =>
-    date(r.week) && text(r.key) && ['to-buy', 'bought', 'at-home', 'none'].includes(String(r.state)) &&
+    date(r.week) && text(r.key) && ['to-buy', 'bought', 'at-home', 'off', 'none'].includes(String(r.state)) &&
     orNull(number)(r.amount) && number(r.updatedAt),
   ingredients: (r) =>
     text(r.id) && text(r.en) && text(r.it) && text(r.aisle) && ['g', 'ml', 'piece'].includes(String(r.base)) && number(r.updatedAt),
@@ -45,7 +45,8 @@ const CHECKS: Record<string, Check> = {
     number(r.pence) && Array.isArray(r.lines) && number(r.updatedAt),
   receiptNames: (r) => text(r.name) && text(r.ingredientId) && number(r.updatedAt),
   detailed: (r) =>
-    date(r.week) && text(r.itemKey) && typeof r.on === 'boolean' && orNull(text)(r.storeId) && number(r.updatedAt),
+    date(r.week) && text(r.itemKey) && typeof r.on === 'boolean' && orNull(text)(r.storeId) &&
+    orMissing(orNull(text))(r.kind) && number(r.updatedAt),
   productChoices: (r) => text(r.storeId) && text(r.itemKey) && orNull(text)(r.productId) && number(r.updatedAt),
 };
 

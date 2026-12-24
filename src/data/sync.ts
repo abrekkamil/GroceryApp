@@ -1,6 +1,6 @@
 import { parseRecipeText } from '../domain/parse';
 import { isValid } from './backup';
-import { db, newId } from './db';
+import { db, newId, type ShoppingDb } from './db';
 import { readAgain } from './names';
 import { loadIngredients } from './store';
 
@@ -50,12 +50,12 @@ const PER_PUSH = 200;
 const timeOf = (row: Row) => (row.updatedAt ?? row.createdAt) as number;
 
 /** What changed on this phone since it was last sent. Nothing has to remember to say so. */
-async function unsent(): Promise<Entry[]> {
-  return db.transaction('r', [...SHARED, 'sent'], async () => {
-    const sent = new Map((await db.sent.toArray()).map((s) => [`${s.kind}|${s.key}`, s.updatedAt]));
+async function unsent(store: ShoppingDb = db): Promise<Entry[]> {
+  return store.transaction('r', [...SHARED, 'sent'], async () => {
+    const sent = new Map((await store.sent.toArray()).map((s) => [`${s.kind}|${s.key}`, s.updatedAt]));
     const entries: Entry[] = [];
     for (const kind of SHARED) {
-      for (const data of (await db.table(kind).toArray()) as Row[]) {
+      for (const data of (await store.table(kind).toArray()) as Row[]) {
         const key = KEYS[kind]!(data);
         const updatedAt = timeOf(data);
         if (sent.get(`${kind}|${key}`) !== updatedAt) entries.push({ kind, key, updatedAt, data });
@@ -66,7 +66,7 @@ async function unsent(): Promise<Entry[]> {
 }
 
 /** How many changes the other phones have not been sent. */
-export const waiting = async (): Promise<number> => (await unsent()).length;
+export const waiting = async (store?: ShoppingDb): Promise<number> => (await unsent(store)).length;
 
 /** A newer version of the app may know more kinds, and then has to ask for everything again. */
 const known = SHARED.join();

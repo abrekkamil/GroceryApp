@@ -7,6 +7,7 @@ import { cheapestFor, type Row } from '../domain/rows';
 import type { Country } from '../domain/types';
 import { namesFor, storeNames } from './controls';
 import { Icon } from './Icon';
+import { SwipeRow } from './SwipeRow';
 import { Tile } from './Tile';
 
 export const nameOf = (line: ListLine, country: Country) => namesFor(line.nameEn, line.nameIt, country);
@@ -74,6 +75,10 @@ export function ItemRow(props: {
   priced: boolean;
   tick: () => void;
   open: (price: boolean) => void;
+  /** Swiped to the right: bought, or at home already. */
+  got: () => void;
+  /** Swiped to the left. */
+  remove: () => Promise<void>;
 }) {
   const { row, country, priced } = props;
   const { line, status, quote, rate } = row;
@@ -88,7 +93,11 @@ export function ItemRow(props: {
   const cheaper = !ticked && best && (cost === null || best.cost < cost) ? best : null;
 
   return (
-    <li className={ticked ? 'row ticked' : 'row'}>
+    <SwipeRow
+      className={ticked ? 'ticked' : ''}
+      right={ticked ? { icon: 'back', text: 'Untick', act: props.got } : { icon: 'tick', text: 'Got it', act: props.got }}
+      left={{ icon: 'bin', text: 'Delete', act: props.remove }}
+    >
       <button type="button" className="row-main" aria-label={`Details of ${name}`} onClick={() => props.open(false)}>
         <Tile id={line.ingredientId} aisle={line.aisle} />
         <span className="row-text">
@@ -123,7 +132,7 @@ export function ItemRow(props: {
           <Icon name="tick" />
         </span>
       </button>
-    </li>
+    </SwipeRow>
   );
 }
 

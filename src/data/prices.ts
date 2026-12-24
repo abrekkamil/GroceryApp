@@ -31,6 +31,8 @@ export interface PriceInput {
   pence: number;
   packSize: number | null;
   packUnit: Unit;
+  /** What one weighs, for a pack counted in pieces of something recipes weigh. */
+  gPerPiece?: number;
   loose: boolean;
   type: PriceType;
   validTo: string | null;

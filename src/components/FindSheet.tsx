@@ -1,17 +1,19 @@
 import { useMemo, useRef, useState } from 'react';
-import { addPicked, moveToDetailed, pick } from '../data/lists';
+import { addPicked, chooseKind, moveToDetailed, pick } from '../data/lists';
 import { changeManualItem } from '../data/store';
 import { findProducts } from '../domain/choices';
 import type { ListLine } from '../domain/combine';
+import { ingredientById } from '../domain/ingredients';
 import { formatAmount } from '../domain/format';
 import { itemKeyOf } from '../domain/home';
 import { parseLine } from '../domain/parse';
 import type { Row } from '../domain/rows';
 import { storeById } from '../domain/stores';
-import type { Country } from '../domain/types';
+import type { Country, Ingredient } from '../domain/types';
 import type { ShownList } from '../screens/useWeekList';
 import { namesFor } from './controls';
 import { Icon } from './Icon';
+import { KindPicker } from './KindPicker';
 import { ProductChoices } from './ProductChoices';
 import { Sheet } from './Sheet';
 import { Tile } from './Tile';
@@ -21,6 +23,8 @@ interface Entry {
   line: ListLine;
   /** What to add, or null when it is on the week's list and only has to be moved. */
   text: string | null;
+  /** What to add when one kind of it is chosen. */
+  textFor?: (kind: Ingredient) => string;
   /** The same thing, on the list already. */
   row: Row | undefined;
 }
@@ -29,7 +33,13 @@ interface Entry {
 export function FindSheet(props: { list: ShownList; week: string; country: Country; close: () => void }) {
   const { list, week, country, close } = props;
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpenLine] = useState<string | null>(null);
+  /** The kind of the open product, before it is on the list. */
+  const [newKind, setNewKind] = useState<string | null>(null);
+  const setOpen = (key: string | null) => {
+    setOpenLine(key);
+    setNewKind(null);
+  };
   const [message, setMessage] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const searching = query.trim() !== '';
@@ -42,10 +52,10 @@ export function FindSheet(props: { list: ShownList; week: string; country: Count
     typed.ingredientId !== null ||
     found.some(({ line }) => [line.nameEn, line.nameIt].some((n) => n?.toLowerCase().startsWith(typed.name.toLowerCase())));
   const entries: Entry[] = searching
-    ? found.map(({ line, text }) => {
+    ? found.map(({ line, text, textFor }) => {
         const itemKey = itemKeyOf(line.key);
         const row = list.rows.find((r) => r.itemKey === itemKey && r.status.state === 'to-buy');
-        return { itemKey, line, text: row && line.amount === null ? null : text, row };
+        return { itemKey, line, text: row && line.amount === null ? null : text, textFor, row };
       })
     : list.quick
         .filter((r) => r.status.state === 'to-buy')
@@ -59,14 +69,25 @@ export function FindSheet(props: { list: ShownList; week: string; country: Count
     setQuery('');
     field.current?.focus();
   };
-  const choose = async (entry: Entry, name: string, choice: { storeId: string; productId: string | null } | null) => {
+  const choose = async (
+    entry: Entry,
+    name: string,
+    /** The item itself, or the kind of it that was chosen. */
+    wanted: string,
+    choice: { storeId: string; productId: string | null } | null,
+  ) => {
+    const kind = wanted === entry.itemKey ? undefined : ingredientById.get(wanted);
+    // Something new goes on the list as the kind it is, next to other kinds that are there.
+    const text = entry.text !== null && kind ? entry.textFor!(kind) : entry.text;
+    const itemKey = entry.text === null ? entry.itemKey : wanted;
     // "4 milk" says how much of the "milk" already written down, rather than asking for more.
     const bare = entry.row?.line.sources.find((s) => s.manualId && s.amount === null);
-    if (entry.text !== null && bare) await changeManualItem(bare.manualId!, entry.text);
-    if (entry.text !== null && !bare) await addPicked(week, entry.text, choice);
-    else if (choice) await pick(week, entry.itemKey, choice.storeId, choice.productId);
-    else await moveToDetailed(week, [entry.itemKey]);
-    done(`${name} is on your detailed list${choice ? `, from ${storeById.get(choice.storeId)!.name}` : ''}.`);
+    if (text !== null && bare) await changeManualItem(bare.manualId!, text);
+    if (text !== null && !bare) await addPicked(week, text, choice);
+    else if (choice) await pick(week, itemKey, choice.storeId, choice.productId, wanted);
+    else await moveToDetailed(week, [itemKey]);
+    const from = choice ? `, from ${storeById.get(choice.storeId)!.name}` : '';
+    done(`On your detailed list: ${kind?.en ?? name}${from}.`);
   };
 
   return (
@@ -103,7 +124,9 @@ export function FindSheet(props: { list: ShownList; week: string; country: Count
             const { line, row } = entry;
             const [name, second] = namesFor(line.nameEn, line.nameIt, country);
             const isOpen = shown === line.key;
-            const need = entry.text === null && row ? row.need : { ...line, itemKey: entry.itemKey };
+            const listed = entry.text === null && row ? row : null;
+            const kind = listed ? listed.kind : isOpen ? newKind : null;
+            const need = listed?.need ?? { ...line, itemKey: kind ?? entry.itemKey };
             const have = row && entry.text !== null ? formatAmount(row.line) : '';
             return (
               <li key={line.key}>
@@ -126,8 +149,14 @@ export function FindSheet(props: { list: ShownList; week: string; country: Count
                 </button>
                 {isOpen && (
                   <>
+                    <KindPicker
+                      itemKey={entry.itemKey}
+                      kind={kind}
+                      choose={(k) => (listed ? void chooseKind(week, entry.itemKey, k) : setNewKind(k))}
+                    />
                     <ProductChoices
-                      name={line.nameEn}
+                      key={need.itemKey}
+                      name={ingredientById.get(kind ?? '')?.en ?? line.nameEn}
                       need={need}
                       storeIds={list.storeIds}
                       country={country}
@@ -136,9 +165,9 @@ export function FindSheet(props: { list: ShownList; week: string; country: Count
                       current={
                         row?.detailed ? { storeId: row.storeId, productId: row.quote?.product.id ?? null } : null
                       }
-                      choose={(storeId, productId) => void choose(entry, name, { storeId, productId })}
+                      choose={(chosen) => void choose(entry, name, chosen.itemKey, chosen)}
                     />
-                    <button className="button small" type="button" onClick={() => void choose(entry, name, null)}>
+                    <button className="button small" type="button" onClick={() => void choose(entry, name, need.itemKey, null)}>
                       Add without choosing
                     </button>
                   </>
@@ -154,7 +183,7 @@ export function FindSheet(props: { list: ShownList; week: string; country: Count
           type="button"
           onClick={async () => {
             await addPicked(week, query, null);
-            done(`${query.trim()} is on your detailed list, without a price.`);
+            done(`On your detailed list: ${query.trim()}, without a price.`);
           }}
         >
           <Icon name="plus" /> Add "{query.trim()}" as it is

@@ -2,12 +2,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { isAppleMobile, isInstalled, Segmented } from '../components/controls';
 import { Icon } from '../components/Icon';
+import { YourLists } from '../components/YourLists';
 import {
   canShare,
   createHousehold,
   createInvite,
   explain,
-  households,
   joinHousehold,
   leaveHousehold,
   me,
@@ -15,20 +15,15 @@ import {
   signIn,
   signOut,
   signUp,
-  type Household,
   type Me,
 } from '../data/cloud';
 import { openedSpace as space } from '../data/db';
-import { closeSpace, hasOwnData, openSpace } from '../data/household';
+import { closeAllSpaces, closeSpace, hasOwnData, waitingElsewhere, type Bring } from '../data/household';
 import { loadPeople, sendAll, stopSharing, syncNow, useSharing } from '../data/live';
+import { listsHere } from '../data/space';
+import { changes, startAgain, switchTo } from '../data/switching';
 
-/** The other database is read from the start, so nothing of the old one stays on the screen. */
-function startAgain() {
-  window.location.hash = '#/list';
-  window.location.reload();
-}
-
-/** Signing in, starting or joining a shared list, and who is in it. */
+/** Signing in, the person's lists, and who is in the one that is open. */
 export function SharingScreen({ code }: { code: string | undefined }) {
   const [who, setWho] = useState<Me | null | undefined>();
   const [problem, setProblem] = useState('');
@@ -45,7 +40,7 @@ export function SharingScreen({ code }: { code: string | undefined }) {
   return (
     <>
       <header className="top">
-        <h1>Sharing</h1>
+        <h1>Lists and sharing</h1>
         <a className="button small" href="#/list">
           Done
         </a>
@@ -55,15 +50,22 @@ export function SharingScreen({ code }: { code: string | undefined }) {
         <section className="card panel">
           <p>This copy of the app was made without sharing. Everything stays on this phone.</p>
         </section>
-      ) : who === undefined ? null : space ? (
-        <Shared id={space.id} name={space.name} who={who} signedIn={() => void look().then(syncNow)} code={code} />
-      ) : who === null ? (
+      ) : who === undefined ? null : (
         <>
-          {code ? <Invited /> : <About />}
-          <SignIn done={() => void look()} />
+          <Lists who={who} />
+          {who && <NewList who={who} code={code} />}
+          {space ? (
+            <Shared id={space.id} name={space.name} who={who} signedIn={() => void look().then(syncNow)} />
+          ) : (
+            who === null && (
+              <>
+                {code ? <Invited /> : <About />}
+                <SignIn done={() => void look()} />
+              </>
+            )
+          )}
+          {who && <Account who={who} />}
         </>
-      ) : (
-        <Start who={who} code={code} signedOut={() => setWho(null)} />
       )}
     </>
   );
@@ -73,9 +75,9 @@ const WHAT = 'the lists, recipes, week, food at home, prices and receipts';
 
 const About = () => (
   <section className="card panel">
-    <h2>One list for all of you</h2>
+    <h2>Several lists, and lists for all of you</h2>
     <p>
-      Everyone has their own account. Whoever you invite sees and can change {WHAT}. Ticks appear on the other
+      With an account you can keep as many lists as you like. Whoever you invite to one sees and can change {WHAT}. Ticks appear on the other
       phones straight away, and wait on yours when there is no signal.
     </p>
     <p className="hint">Without an account everything stays on this phone, as before.</p>
@@ -89,7 +91,7 @@ const Invited = () => (
     {isAppleMobile() && !isInstalled() && (
       <p className="notice">
         On an iPhone, install the app first: tap Share, then Add to Home Screen. Then open it, go to Settings,
-        Sharing, and type the code there. Safari and the installed app do not share a sign-in.
+        Lists and sharing, and type the code there. Safari and the installed app do not share a sign-in.
       </p>
     )}
   </section>
@@ -177,87 +179,105 @@ function SignIn({ done, known = false }: { done: () => void; known?: boolean }) 
   );
 }
 
-/** Signed in, but this phone does not show a shared list yet. */
-function Start({ who, code, signedOut }: { who: Me; code: string | undefined; signedOut: () => void }) {
-  const [mine, setMine] = useState<Household[] | null>(null);
-  const [myName, setMyName] = useState('');
-  const [listName, setListName] = useState('Our shopping');
-  const [typed, setTyped] = useState(code ?? '');
-  const [way, setWay] = useState<'start' | 'join'>(code ? 'join' : 'start');
-  const [bring, setBring] = useState(false);
+/** All of the person's lists. Tap one to open it. */
+function Lists({ who }: { who: Me | null }) {
+  const { lists } = useSharing();
   const own = useLiveQuery(hasOwnData);
+  const [bring, setBring] = useState(false);
   const { busy, run, error } = useAction();
   useEffect(() => {
-    void run(async () => setMine(await households()));
-  }, []);
+    if (who) void run(async () => void (await loadPeople()));
+  }, [who]);
+  return (
+    <>
+      {/* An open list says so itself when there is no signal. */}
+      {!space && error}
+      {(lists?.length || listsHere().length > 0) && (
+        <section className="card panel">
+          <h2>Your lists</h2>
+          <YourLists
+            me={who?.id}
+            busy={busy}
+            open={(list) => void run(async () => void (await switchTo(list, bring ? 'everything' : 'nothing')))}
+          />
+          {!space && own && (
+            <label className="check">
+              <input type="checkbox" checked={bring} onChange={(e) => setBring(e.target.checked)} />
+              Add what is on this phone to the list I open
+            </label>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
 
-  const join = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
-      const id = await joinHousehold(typed, myName);
-      const list = (await households()).find((h) => h.id === id);
-      await openSpace({ id, name: list?.name ?? '' }, bring);
-      startAgain();
-    });
+/** Starting a list, or joining somebody else's. The first one gets everything that is on the phone. */
+function NewList({ who, code }: { who: Me; code: string | undefined }) {
+  const { lists } = useSharing();
+  const own = useLiveQuery(hasOwnData);
+  const [shown, setShown] = useState(Boolean(code));
+  const [way, setWay] = useState<'start' | 'join'>(code ? 'join' : 'start');
+  const [name, setName] = useState<string | null>(null);
+  const [listName, setListName] = useState<string | null>(null);
+  const [typed, setTyped] = useState(code ?? '');
+  const [bring, setBring] = useState(false);
+  const [basics, setBasics] = useState(true);
+  const { busy, run, error } = useAction();
+  if (!lists) return null;
+
+  const first = lists.length === 0;
+  const known = lists.flatMap((l) => l.members).find((m) => m.id === who.id)?.name;
+  const myName = name ?? known ?? '';
+  const newName = listName ?? (first ? 'Our shopping' : '');
+
+  const go = async (id: string, title: string, what: Bring) => {
+    if (await switchTo({ id, name: title }, what)) return;
+    // Not opened yet, but it is one of theirs now.
+    await loadPeople();
+    setShown(false);
   };
   const create = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      const id = await createHousehold(listName, myName);
-      await openSpace({ id, name: listName.trim() }, true);
-      startAgain();
+      const id = await createHousehold(newName, myName);
+      await go(id, newName.trim(), first ? 'everything' : basics ? 'basics' : 'nothing');
     });
   };
-  const yourName = (
+  const join = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      const id = await joinHousehold(typed, myName);
+      const title = (await loadPeople()).find((l) => l.id === id)?.name ?? '';
+      await go(id, title, bring ? 'everything' : 'nothing');
+    });
+  };
+
+  if (!first && !shown) {
+    return (
+      <button className="button wide" type="button" onClick={() => setShown(true)}>
+        <Icon name="plus" /> New list
+      </button>
+    );
+  }
+  const yourName = !known && (
     <label className="stacked">
       Your name, as the others see it
-      <input required maxLength={40} autoComplete="given-name" value={myName} onChange={(e) => setMyName(e.target.value)} />
+      <input required maxLength={40} autoComplete="given-name" value={myName} onChange={(e) => setName(e.target.value)} />
     </label>
   );
-  const bringAlong = own && (
-    <label className="check">
-      <input type="checkbox" checked={bring} onChange={(e) => setBring(e.target.checked)} />
-      Add what is on this phone to the shared list
-    </label>
-  );
-
   return (
     <>
-      {error}
-      {mine?.map((list) => (
-        <section key={list.id} className="card panel">
-          <h2>{list.name}</h2>
-          <p>With {list.members.filter((m) => m.id !== who.id).map((m) => m.name).join(', ') || 'nobody else yet'}.</p>
-          {bringAlong}
-          <button
-            className="button primary wide"
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await openSpace({ id: list.id, name: list.name }, bring);
-                startAgain();
-              })
-            }
-          >
-            Open this list
-          </button>
-        </section>
-      ))}
-
-      {mine?.length === 0 && (
-        <Segmented
-          label="What to do"
-          value={way}
-          options={[
-            ['start', 'Start a list'],
-            ['join', 'I have a code'],
-          ]}
-          onChange={setWay}
-        />
-      )}
-
-      {mine && way === 'join' && (
+      <Segmented
+        label="What to do"
+        value={way}
+        options={[
+          ['start', first ? 'Start a list' : 'New list'],
+          ['join', 'I have a code'],
+        ]}
+        onChange={setWay}
+      />
+      {way === 'join' ? (
         <form className="card panel" onSubmit={join}>
           <h2>Join a list</h2>
           <label className="stacked">
@@ -272,55 +292,84 @@ function Start({ who, code, signedOut }: { who: Me; code: string | undefined; si
             />
           </label>
           {yourName}
-          {bringAlong}
+          {!space && own && (
+            <label className="check">
+              <input type="checkbox" checked={bring} onChange={(e) => setBring(e.target.checked)} />
+              Add what is on this phone to the shared list
+            </label>
+          )}
+          {error}
           <button className="button primary wide" type="submit" disabled={busy}>
             Join
           </button>
-          {own && <p className="hint">What is on this phone now is kept, and comes back if you leave.</p>}
+          <p className="hint">
+            {space
+              ? `"${space.name}" stays as it is. You can change between them at any time.`
+              : own && 'What is on this phone now is kept. You can go back to it at any time.'}
+          </p>
         </form>
-      )}
-
-      {mine?.length === 0 && way === 'start' && (
+      ) : (
         <form className="card panel" onSubmit={create}>
-          <h2>Start a list</h2>
+          <h2>{first ? 'Start a list' : 'New list'}</h2>
           <label className="stacked">
             Its name
-            <input required maxLength={60} value={listName} onChange={(e) => setListName(e.target.value)} />
+            <input
+              required
+              maxLength={60}
+              autoComplete="off"
+              placeholder="Such as Holiday or Party"
+              value={newName}
+              onChange={(e) => setListName(e.target.value)}
+            />
           </label>
           {yourName}
+          {!first && (
+            <label className="check">
+              <input type="checkbox" checked={basics} onChange={(e) => setBasics(e.target.checked)} />
+              Copy my recipes and prices into it
+            </label>
+          )}
+          {error}
           <button className="button primary wide" type="submit" disabled={busy}>
-            Start sharing
+            {first ? 'Start sharing' : 'Make the list'}
           </button>
-          <p className="hint">Everything on this phone goes into it. Then you can invite others.</p>
+          <p className="hint">
+            {first
+              ? 'Everything on this phone goes into it. Then you can invite others.'
+              : 'It starts without items, and only you see it until you invite someone.'}
+          </p>
         </form>
       )}
-
-      <Account
-        who={who}
-        out={() =>
-          run(async () => {
-            await signOut();
-            signedOut();
-          })
-        }
-      />
     </>
   );
 }
 
-const Account = ({ who, out }: { who: Me; out: () => void }) => (
-  <section className="card panel">
-    <p>Signed in as {who.email}</p>
-    <button className="button" type="button" onClick={out}>
-      Sign out
-    </button>
-  </section>
-);
+function Account({ who }: { who: Me }) {
+  const { busy, run, error } = useAction();
+  const out = () =>
+    run(async () => {
+      const left = (await sendAll()) + (await waitingElsewhere());
+      const lost = left > 0 ? `${changes(left)} made here ${left === 1 ? 'has' : 'have'} not been sent and will be lost. ` : '';
+      const question = `${lost}Sign out? Your lists are taken off this phone. Sign in again to get them back.`;
+      if (listsHere().length > 0 && !window.confirm(question)) return;
+      await stopSharing();
+      await signOut();
+      await closeAllSpaces();
+      startAgain();
+    });
+  return (
+    <section className="card panel">
+      <p>Signed in as {who.email}</p>
+      {error}
+      <button className="button" type="button" disabled={busy} onClick={() => void out()}>
+        Sign out
+      </button>
+    </section>
+  );
+}
 
-const changes = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
-
-/** This phone shows a shared list. */
-function Shared(props: { id: string; name: string; who: Me | null; signedIn: () => void; code: string | undefined }) {
+/** The list that is open: who is in it, inviting and leaving. */
+function Shared(props: { id: string; name: string; who: Me | null; signedIn: () => void }) {
   const { id, who } = props;
   const sharing = useSharing();
   const { household, state, waiting } = sharing;
@@ -340,7 +389,7 @@ function Shared(props: { id: string; name: string; who: Me | null; signedIn: () 
   const alone = household?.members.length === 1;
 
   const link = `${window.location.origin}${window.location.pathname}#/join/${invite}`;
-  const text = `Join our shopping list "${props.name}": ${link}\nOr type the code ${invite} in the app, under Settings, Sharing.`;
+  const text = `Join our shopping list "${props.name}": ${link}\nOr type the code ${invite} in the app, under Settings, Lists and sharing.`;
   const send = async () => {
     try {
       if (navigator.share) await navigator.share({ text });
@@ -352,16 +401,6 @@ function Shared(props: { id: string; name: string; who: Me | null; signedIn: () 
       // Closed without sending. The code is still on the screen.
     }
   };
-  const out = () =>
-    void run(async () => {
-      const left = await sendAll();
-      const lost = left > 0 ? `${changes(left)} made here ${left === 1 ? 'has' : 'have'} not been sent and will be lost. ` : '';
-      if (!window.confirm(`${lost}Sign out? The shared list is taken off this phone. Sign in again to get it back.`)) return;
-      await stopSharing();
-      await signOut();
-      await closeSpace(false);
-      startAgain();
-    });
 
   if (state === 'removed') {
     return (
@@ -371,7 +410,7 @@ function Shared(props: { id: string; name: string; who: Me | null; signedIn: () 
         <button
           className="button primary wide"
           type="button"
-          onClick={() => void stopSharing().then(() => closeSpace(false)).then(startAgain)}
+          onClick={() => void stopSharing().then(() => closeSpace(false)).then(() => startAgain())}
         >
           Back to my own list
         </button>
@@ -422,7 +461,6 @@ function Shared(props: { id: string; name: string; who: Me | null; signedIn: () 
             ))}
           </ul>
         )}
-        {props.code && <p className="hint">To join another list with your code, leave this one first.</p>}
         {error}
         {owner && !invite && (
           <button
@@ -449,7 +487,7 @@ function Shared(props: { id: string; name: string; who: Me | null; signedIn: () 
         )}
       </section>
 
-      {state === 'signed-out' ? <SignIn known done={props.signedIn} /> : who && <Account who={who} out={out} />}
+      {state === 'signed-out' && <SignIn known done={props.signedIn} />}
 
       {who &&
         (leaving ? (
@@ -476,7 +514,7 @@ function Shared(props: { id: string; name: string; who: Me | null; signedIn: () 
                     await leaveHousehold(id);
                     await stopSharing();
                     await closeSpace(keep);
-                    startAgain();
+                    startAgain(listsHere().length > 0 ? '#/sharing' : undefined);
                   })
                 }
               >

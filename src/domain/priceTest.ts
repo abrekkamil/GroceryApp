@@ -1,3 +1,4 @@
+import { ingredientById } from './ingredients';
 import type { Price, Product } from './pricing';
 import type { Unit } from './types';
 
@@ -6,7 +7,7 @@ import type { Unit } from './types';
  * brief). They stand in for online look-ups until Stage 4 and follow the same
  * rules, so they stop being used after 14 days. Nothing was checked on a shelf.
  */
-const SEEN_ON = '2026-12-23';
+const TEST_DAY = '2026-12-23';
 
 interface Found {
   /** Price in pounds or euros. */
@@ -19,6 +20,8 @@ interface Found {
   offer?: { price: number; until: string | null };
   /** The only price found was itself an offer. */
   offerOnly?: { until: string | null };
+  /** Pages did not agree on the price. The highest is used. */
+  unsure?: boolean;
 }
 
 const found = (price: number, size: number, pack: string, more: Partial<Found> = {}): Found => ({
@@ -27,7 +30,9 @@ const found = (price: number, size: number, pack: string, more: Partial<Found> =
 const brand = { brand: true };
 const flyer = { offerOnly: { until: '2026-12-24' } };
 
-const FOUND: [itemKey: string, name: string, unit: Unit, at: Record<string, Found>][] = [
+type Row = [itemKey: string, name: string, unit: Unit, at: Record<string, Found>];
+
+const FOUND: Row[] = [
   // UK
   ['milk', 'Semi-skimmed milk', 'ml', {
     tesco: found(1.75, 2272, '4 pints'), aldi: found(1.75, 2272, '4 pints'),
@@ -121,10 +126,30 @@ const FOUND: [itemKey: string, name: string, unit: Unit, at: Record<string, Foun
   ['chickpeas', 'Tinned chickpeas', 'g', { coop: found(0.49, 400, '400 g'), conad: found(0.89, 360, '360 g') }],
 ];
 
+/**
+ * Apples, which the test did not have, found the same way a day later. Each
+ * store sells several kinds. Those at Morrisons were on its own pages that day.
+ * Tesco and Asda refuse automated visits, so theirs come from web search only.
+ */
+const unsure = { unsure: true };
+const APPLES: Row[] = [
+  ['apple-gala', 'Gala apples', 'piece', {
+    tesco: found(1.8, 5, '5', unsure), aldi: found(1.59, 6, '6'), asda: found(1.75, 6, '6', unsure), morrisons: found(1.9, 6, '6') }],
+  ['apple-pink-lady', 'Pink Lady apples', 'piece', {
+    tesco: found(2.95, 5, '5', unsure), aldi: found(2.85, 6, '6'), asda: found(2.97, 6, '6', unsure), morrisons: found(2.97, 6, '6') }],
+  ['apple-granny-smith', 'Granny Smith apples', 'piece', {
+    tesco: found(1.9, 5, '5', unsure), aldi: found(1.59, 6, '6'), asda: found(1.75, 6, '6', unsure), morrisons: found(1.9, 6, '6') }],
+  ['apple-braeburn', 'Braeburn apples', 'piece', { tesco: found(1.9, 5, '5', unsure), morrisons: found(1.9, 6, '6') }],
+  ['apple-golden', 'Golden Delicious apples', 'piece', { morrisons: found(1.9, 6, '6') }],
+];
+
 const products: Product[] = [];
 const prices: Price[] = [];
 
-for (const [itemKey, name, packUnit, at] of FOUND) {
+const dated = (rows: Row[], seenOn: string) => rows.map((row) => ({ row, seenOn }));
+for (const { row, seenOn } of [...dated(FOUND, TEST_DAY), ...dated(APPLES, '2026-12-24')]) {
+  const [itemKey, name, packUnit, at] = row;
+  const { base, count } = ingredientById.get(itemKey)!;
   for (const [storeId, f] of Object.entries(at)) {
     const id = `test-${storeId}-${itemKey}`;
     products.push({
@@ -133,13 +158,15 @@ for (const [itemKey, name, packUnit, at] of FOUND) {
       ownBrand: !f.brand,
       packSize: f.loose ? null : f.size,
       loose: f.loose ?? false,
+      ...(packUnit === 'piece' && base === 'g' && count ? { gPerPiece: count.g } : {}),
       updatedAt: 0,
       deletedAt: null,
     });
     const add = (amount: number, type: Price['type'], validTo: string | null) =>
       prices.push({
         id: `${id}-${type}`, productId: id, pence: Math.round(amount * 100),
-        type, source: 'online', seenOn: SEEN_ON, validTo, createdAt: 0,
+        type, source: 'online', seenOn, validTo, createdAt: 0,
+        ...(f.unsure ? { unsure: true } : {}),
       });
     if (f.offerOnly) add(f.price, 'offer', f.offerOnly.until);
     else add(f.price, 'normal', null);

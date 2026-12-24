@@ -1,3 +1,4 @@
+import { kindsOf } from './ingredients';
 import type { Unit } from './types';
 import { addDays } from './week';
 
@@ -15,7 +16,7 @@ export interface Product {
   packUnit: Unit;
   /** Sold by weight: the price is for 1 kg, 1 litre or 1 piece. */
   loose: boolean;
-  /** Sold by weight but listed in pieces: what one typically weighs, as for "3 onions". */
+  /** What one typically weighs, for things sold by weight but listed in pieces, or the other way round. */
   gPerPiece?: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -32,6 +33,8 @@ export interface Price {
   seenOn: string;
   /** The last day of an offer, when known. */
   validTo: string | null;
+  /** Different places gave different prices for it. */
+  unsure?: boolean;
   /** The receipt it was read from. */
   receiptId?: string;
   createdAt: number;
@@ -107,14 +110,14 @@ export class PriceBook {
 
   /** The cost of an item at a store, or null when there is no price to use. */
   quote(storeId: string, need: Need): Quote | null {
-    const products = this.products.get(`${storeId}|${need.itemKey}`) ?? [];
+    const products = this.at(storeId, need.itemKey);
     const chosen = products.find((p) => p.id === this.choiceFor(storeId, need.itemKey));
     return this.best(chosen ? [chosen] : products, need);
   }
 
   /** Every product at the store that has a price today. */
   offers(storeId: string, need: Need): Offer[] {
-    return (this.products.get(`${storeId}|${need.itemKey}`) ?? []).flatMap((product) => {
+    return this.at(storeId, need.itemKey).flatMap((product) => {
       for (const tier of TIERS) {
         const price = this.priceNow(product, tier);
         if (!price) continue;
@@ -131,12 +134,17 @@ export class PriceBook {
 
   /** The last price seen, even if it is now too old to count. */
   lastSeen(storeId: string, itemKey: string): { product: Product; price: Price } | null {
-    const all = (this.products.get(`${storeId}|${itemKey}`) ?? []).flatMap((product) =>
+    const all = this.at(storeId, itemKey).flatMap((product) =>
       (this.prices.get(product.id) ?? [])
         .filter((price) => price.type === 'normal')
         .map((price) => ({ product, price })),
     );
     return all.sort((a, b) => newestFirst(a.price, b.price))[0] ?? null;
+  }
+
+  /** The store's products for an item. When any kind will do, that is all of them. */
+  private at(storeId: string, itemKey: string): Product[] {
+    return [itemKey, ...kindsOf(itemKey).map((k) => k.id)].flatMap((id) => this.products.get(`${storeId}|${id}`) ?? []);
   }
 
   private best(products: Product[], need: Need): Quote | null {
@@ -218,9 +226,12 @@ function costOf(
   // No size, or no amount in the recipe: one pack does it.
   if (product.packSize === null) return { cost: pence, packs: 1, buys: amount };
   if (amount === null) return { cost: pence, packs: 1, buys: product.packSize };
-  if (unit !== product.packUnit) return null;
-  const packs = Math.max(1, Math.ceil(amount / product.packSize - 1e-9));
-  return { cost: packs * pence, packs, buys: packs * product.packSize };
+  // A bag of six apples, for a recipe that needs 300 g.
+  const byWeight = unit === 'g' && product.packUnit === 'piece' && product.gPerPiece;
+  if (unit !== product.packUnit && !byWeight) return null;
+  const size = product.packSize * (byWeight || 1);
+  const packs = Math.max(1, Math.ceil(amount / size - 1e-9));
+  return { cost: packs * pence, packs, buys: packs * size };
 }
 
 /** Unpriced items add nothing to the total. They are counted beside it. */

@@ -294,7 +294,17 @@ export function itemsOf(dish: Dish): ParsedLine[] {
 
 /** The words a product can be found by. Names of several words are left out, or
  *  every risotto made with chicken stock would be a chicken dish. */
-export const searchNames = (i: Ingredient): string[] => [i.en, i.it, ...i.names.filter((n) => !n.includes(' '))];
+export function searchNames(i: Ingredient): string[] {
+  const plain = ingredientById.get(i.kindOf ?? '');
+  return [i.en, i.it, ...i.names.filter((n) => !n.includes(' ')), ...(plain ? searchNames(plain) : [])];
+}
+
+/** Finds products by name. "Apple" gives apples, not every kind of apple as well. */
+export function searchProducts(query: string, list: Ingredient[]): Ingredient[] {
+  const found = search(query, list, (i) => ({ names: searchNames(i), ingredients: [] }));
+  const ids = new Set(found.map((i) => i.id));
+  return found.filter((i) => !i.kindOf || !ids.has(i.kindOf));
+}
 
 export function findIdeas(query: string, kind?: KindId): Dish[] {
   const dishes = kind ? COOKBOOK.filter((d) => d.kind === kind) : COOKBOOK;

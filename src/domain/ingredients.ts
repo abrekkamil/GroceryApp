@@ -1,3 +1,4 @@
+import { kindsFor } from './kinds';
 import type { AisleId, BaseUnit, Ingredient } from './types';
 
 export const AISLES: { id: AisleId; name: string }[] = [
@@ -16,7 +17,7 @@ export const AISLES: { id: AisleId; name: string }[] = [
   { id: 'other', name: 'Other' },
 ];
 
-type Extra = Partial<Pick<Ingredient, 'count' | 'gPerMl' | 'per' | 'ignore'>>;
+type Extra = Partial<Pick<Ingredient, 'count' | 'gPerMl' | 'per' | 'ignore' | 'kindOf' | 'short'>>;
 
 const inAisle =
   (aisle: AisleId, cupboard = false) =>
@@ -55,33 +56,33 @@ const home = (id: string, en: string, it: string, names = '') => inAisle('househ
  * a sheet of puff pastry) it is left out, so the app keeps a separate line
  * instead of guessing.
  */
-export const INGREDIENTS: Ingredient[] = [
+const PLAIN: Ingredient[] = [
   // Fruit and vegetables
   veg('onion', 'Onion', 'Cipolla', 'g', 'cipolle|brown onion|white onion|yellow onion|cipolla bianca|cipolla dorata|cipolle bianche|cipolle dorate', each(150)),
   veg('red-onion', 'Red onion', 'Cipolla rossa', 'g', 'cipolle rosse', each(150)),
   veg('spring-onion', 'Spring onion', 'Cipollotto', 'g', 'cipollotti|scallion|salad onion', { ...each(15), per: { bunch: 100 } }),
   veg('shallot', 'Shallot', 'Scalogno', 'g', 'scalogni|banana shallot', each(30)),
   veg('garlic', 'Garlic', 'Aglio', 'g', '', { count: { unit: 'clove', g: 5 }, per: { bulb: 50, head: 50 } }),
-  veg('potato', 'Potato', 'Patata', 'g', 'patate|new potato|baking potato|patate novelle', each(200)),
+  veg('potato', 'Potato', 'Patata', 'g', 'patate', each(200)),
   veg('sweet-potato', 'Sweet potato', 'Patata dolce', 'g', 'patate dolci', each(250)),
   veg('carrot', 'Carrot', 'Carota', 'g', 'carote', each(80)),
   veg('celery', 'Celery', 'Sedano', 'g', '', { count: { unit: 'stick', g: 40 } }),
   veg('leek', 'Leek', 'Porro', 'g', 'porri', each(200)),
   veg('courgette', 'Courgette', 'Zucchina', 'g', 'zucchine|zucchini|zucchino', each(200)),
   veg('aubergine', 'Aubergine', 'Melanzana', 'g', 'melanzane|eggplant', each(300)),
-  veg('bell-pepper', 'Pepper', 'Peperone', 'g', 'peperoni|red pepper|green pepper|yellow pepper|orange pepper|bell pepper|red bell pepper|sweet pepper|peperone rosso|peperone giallo|peperone verde|peperoni rossi|peperoni gialli|peperoni verdi', each(160)),
+  veg('bell-pepper', 'Pepper', 'Peperone', 'g', 'peperoni|bell pepper|sweet pepper', each(160)),
   veg('chilli', 'Fresh chilli', 'Peperoncino', 'g', 'chilli|chillies|chili|chilies|red chilli|red chillies|green chilli|green chillies|chilli pepper|chili pepper|peperoncini|peperoncino fresco|peperoncini freschi', each(15)),
-  veg('tomato', 'Tomato', 'Pomodoro', 'g', 'pomodori|vine tomato|salad tomato|pomodori ramati|pomodori freschi', each(100)),
+  veg('tomato', 'Tomato', 'Pomodoro', 'g', 'pomodori|pomodori freschi', each(100)),
   veg('cherry-tomato', 'Cherry tomatoes', 'Pomodorini', 'g', 'pomodorino|baby plum tomato|pomodori ciliegini|ciliegini|datterini|pomodori datterini|pomodorini ciliegino', each(15)),
   veg('cucumber', 'Cucumber', 'Cetriolo', 'piece', 'cetrioli', each(300)),
-  veg('lettuce', 'Lettuce', 'Lattuga', 'piece', 'insalata|romaine lettuce|little gem lettuce|iceberg lettuce|lattuga romana', { ...each(300), per: { head: 1 } }),
+  veg('lettuce', 'Lettuce', 'Lattuga', 'piece', 'insalata', { ...each(300), per: { head: 1 } }),
   veg('rocket', 'Rocket', 'Rucola', 'g', 'arugula|rughetta'),
   veg('spinach', 'Spinach', 'Spinaci', 'g', 'baby spinach|spinacio|spinacini'),
   veg('cabbage', 'Cabbage', 'Cavolo', 'g', 'cavoli|verza|savoy cabbage|white cabbage|cavolo verza|cavolo cappuccio', { ...each(900), per: { head: 900 } }),
   veg('broccoli', 'Broccoli', 'Broccoli', 'g', 'broccolo', { ...each(350), per: { head: 350 } }),
   veg('cauliflower', 'Cauliflower', 'Cavolfiore', 'g', 'cavolfiori', { ...each(800), per: { head: 800 } }),
   veg('fennel', 'Fennel', 'Finocchio', 'g', 'finocchi', { ...each(250), per: { bulb: 250 } }),
-  veg('mushroom', 'Mushrooms', 'Funghi', 'g', 'fungo|chestnut mushroom|button mushroom|funghi champignon|champignon', each(20)),
+  veg('mushroom', 'Mushrooms', 'Funghi', 'g', 'fungo', each(20)),
   veg('green-beans', 'Green beans', 'Fagiolini', 'g', 'french beans|fagiolino'),
   veg('asparagus', 'Asparagus', 'Asparagi', 'g', 'asparago', { per: { bunch: 250 } }),
   veg('squash', 'Butternut squash', 'Zucca', 'g', 'squash|pumpkin|zucche', each(1000)),
@@ -121,7 +122,7 @@ export const INGREDIENTS: Ingredient[] = [
   veg('broad-beans', 'Broad beans', 'Fave', 'g', 'fava beans'),
   veg('mandarin', 'Mandarins', 'Mandarini', 'g', 'mandarino|clementine|clementina|satsuma|tangerine|easy peelers', each(80)),
   veg('pear', 'Pear', 'Pera', 'g', 'pere', each(170)),
-  veg('grapes', 'Grapes', 'Uva', 'g', 'red grapes|white grapes|green grapes|uva bianca|uva nera|uva rossa'),
+  veg('grapes', 'Grapes', 'Uva', 'g', ''),
   veg('strawberry', 'Strawberries', 'Fragole', 'g', 'fragola', each(15)),
   veg('blueberry', 'Blueberries', 'Mirtilli', 'g', 'mirtillo'),
   veg('raspberry', 'Raspberries', 'Lamponi', 'g', 'lampone'),
@@ -129,7 +130,7 @@ export const INGREDIENTS: Ingredient[] = [
   veg('apricot', 'Apricots', 'Albicocche', 'g', 'albicocca', each(45)),
   veg('plum', 'Plums', 'Prugne', 'g', 'prugna|susine|susina', each(70)),
   veg('cherries', 'Cherries', 'Ciliegie', 'g', 'ciliegia'),
-  veg('melon', 'Melon', 'Melone', 'piece', 'meloni|cantaloupe|cantaloupe melon', each(1200)),
+  veg('melon', 'Melon', 'Melone', 'piece', 'meloni', each(1200)),
   veg('watermelon', 'Watermelon', 'Anguria', 'piece', 'cocomero|angurie', each(5000)),
   veg('kiwi', 'Kiwi', 'Kiwi', 'piece', 'kiwis|kiwi fruit', each(80)),
   veg('pineapple', 'Pineapple', 'Ananas', 'piece', '', each(1200)),
@@ -437,8 +438,8 @@ export const INGREDIENTS: Ingredient[] = [
   frozen('fish-fingers', 'Fish fingers', 'Bastoncini di pesce', 'piece', '', each(28)),
   frozen('frozen-pizza', 'Frozen pizza', 'Pizza surgelata', 'piece', 'pizze surgelate'),
   frozen('ice-cream', 'Ice cream', 'Gelato', 'ml', 'vanilla ice cream|gelati|gelato alla vaniglia'),
-  drink('still-water', 'Still water', 'Acqua naturale', 'ml', 'mineral water|bottled water|acqua minerale|acqua minerale naturale|acqua in bottiglia'),
-  drink('sparkling-water', 'Sparkling water', 'Acqua frizzante', 'ml', 'fizzy water|soda water|acqua gassata|acqua effervescente'),
+  drink('still-water', 'Still water', 'Acqua naturale', 'ml', 'mineral water|bottled water|acqua minerale|acqua minerale naturale|acqua in bottiglia', { kindOf: 'water', short: 'Still' }),
+  drink('sparkling-water', 'Sparkling water', 'Acqua frizzante', 'ml', 'fizzy water|soda water|acqua gassata|acqua effervescente', { kindOf: 'water', short: 'Sparkling' }),
   drink('orange-juice', 'Orange juice', 'Succo d’arancia', 'ml', ''),
   drink('apple-juice', 'Apple juice', 'Succo di mela', 'ml', 'succo di mele'),
   drink('fruit-juice', 'Fruit juice', 'Succo di frutta', 'ml', 'succhi di frutta'),
@@ -493,4 +494,11 @@ export const INGREDIENTS: Ingredient[] = [
   home('light-bulbs', 'Light bulbs', 'Lampadine', 'lampadina'),
 ];
 
+export const INGREDIENTS: Ingredient[] = [...PLAIN, ...kindsFor(PLAIN)];
+
 export const ingredientById = new Map(INGREDIENTS.map((i) => [i.id, i]));
+
+/** The kinds something is sold in, such as Gala and Pink Lady for apples. */
+export const kindsOf = (id: string): Ingredient[] => KINDS.get(id) ?? [];
+
+const KINDS = new Map(PLAIN.map((p) => [p.id, INGREDIENTS.filter((i) => i.kindOf === p.id)]));

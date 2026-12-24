@@ -1,14 +1,19 @@
 import type { ListLine } from './combine';
 import { compareStores, type Comparison } from './compare';
-import { homeFor, itemKeyOf, type StockItem } from './home';
+import { homeForAll, itemKeyOf, type StockItem } from './home';
+import { kindsOf } from './ingredients';
 import { totals, type Need, type PriceBook, type Quote, type Rate } from './pricing';
 import { applyStatus, type LineStatus } from './status';
 import type { StatusState } from './types';
 
 /** One line of the list with everything the screen shows about it. */
 export interface Row {
+  /** Named after the kind chosen for it, if there is one. */
   line: ListLine;
+  /** The item the line is about. What to buy and price is `need.itemKey`, which can be a kind of it. */
   itemKey: string;
+  /** The kind chosen, such as "apple-gala". Null means any. */
+  kind: string | null;
   status: LineStatus;
   /** How much of it is at home, in the line's unit. */
   atHome: number;
@@ -46,20 +51,24 @@ export function buildWeekList(input: {
   lines: ListLine[];
   statuses: Map<string, { state: StatusState; amount: number | null }>;
   stock: Map<string, StockItem>;
-  detailed: { get(itemKey: string): { on: boolean; storeId: string | null } | undefined };
+  detailed: { get(itemKey: string): { on: boolean; storeId: string | null; kind?: string | null } | undefined };
   prices: PriceBook;
   storeId: string;
   storeIds: string[];
 }): WeekList {
   const { prices, storeIds } = input;
+  const kindFor = (itemKey: string) => kindsOf(itemKey).find((k) => k.id === input.detailed.get(itemKey)?.kind);
+  const homes = homeForAll(input.lines, input.stock, (itemKey) => kindFor(itemKey)?.id ?? itemKey);
 
   const rows = input.lines.map((line): Row => {
-    const home = homeFor(line, input.stock);
+    const home = homes.get(line.key)!;
     const status = applyStatus(line, input.statuses.get(line.key), home);
     const itemKey = itemKeyOf(line.key);
+    const kind = kindFor(itemKey);
+    const wanted = kind?.id ?? itemKey;
     const place = input.detailed.get(itemKey);
     const storeId = place?.storeId && storeIds.includes(place.storeId) ? place.storeId : input.storeId;
-    const want = (amount: number | null): Need => ({ itemKey, amount, unit: line.unit });
+    const want = (amount: number | null): Need => ({ itemKey: wanted, amount, unit: line.unit });
     const bought = want(status.already || line.amount);
     const need = status.state === 'bought' ? bought : want(status.remaining);
 
@@ -71,11 +80,12 @@ export function buildWeekList(input: {
     };
     const quotes = storeIds.flatMap((id) => prices.quote(id, need) ?? []);
     const quote = prices.quote(storeId, need);
-    const chosen = prices.choiceFor(storeId, itemKey);
+    const chosen = prices.choiceFor(storeId, wanted);
     const offers = quote ? [] : prices.offers(storeId, need);
     return {
-      line,
+      line: kind ? { ...line, ingredientId: kind.id, nameEn: kind.en, nameIt: kind.it } : line,
       itemKey,
+      kind: kind?.id ?? null,
       detailed: place?.on ?? false,
       storeId,
       status,

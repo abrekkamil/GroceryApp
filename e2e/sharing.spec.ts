@@ -103,7 +103,7 @@ test('a third account cannot read the list or use the same code', async ({ phone
   const { code } = await shareWithBen(phone, 'milk');
   const cy = await phone();
   await account(cy, newEmail('cy'), `./#/join/${code}`);
-  await expect(cy.getByRole('button', { name: 'Open this list' })).toBeHidden();
+  await expect(cy.getByRole('heading', { name: 'Your lists' })).toBeHidden();
   await cy.getByLabel(/^Your name/).fill('Cy');
   await cy.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(cy.getByRole('alert')).toContainText('This code does not work');
@@ -176,6 +176,79 @@ test('signing out takes the shared list off the phone, and signing in brings it 
   await expect(ana.getByRole('alert')).toContainText('The email or the password is not right.');
   await ana.getByLabel('Password').fill('correct horse');
   await ana.getByRole('button', { name: 'Sign in' }).click();
-  await ana.getByRole('button', { name: 'Open this list' }).click();
+  await ana.getByRole('button', { name: /^Our shopping/ }).click();
   await expect(row(ana, /[Ee]ggs/)).toBeVisible();
+});
+
+const switcher = (page: Page, list: string) => page.getByRole('button', { name: `List: ${list}. Change list` });
+async function change(page: Page, from: string, to: string) {
+  await switcher(page, from).click();
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${to}`) }).click();
+  await expect(switcher(page, to)).toBeVisible();
+}
+
+test('one account can have several lists, each with its own items and people', async ({ phone, cloud }) => {
+  const { ana, ben } = await shareWithBen(phone, 'milk');
+  await ana.getByRole('button', { name: 'New list' }).click();
+  await ana.getByLabel('Its name').fill('Party');
+  // The server knows their name from the first list.
+  await expect(ana.getByLabel(/^Your name/)).toBeHidden();
+  await ana.getByRole('button', { name: 'Make the list' }).click();
+  await expect(switcher(ana, 'Party')).toBeVisible();
+  await expect(row(ana, /milk/)).toHaveCount(0);
+  await add(ana, 'crisps');
+
+  await change(ana, 'Party', 'Our shopping');
+  await expect(row(ana, /milk/)).toBeVisible();
+  await expect(row(ana, /[Cc]risps/)).toHaveCount(0);
+  await row(ana, /milk/).click();
+  await expect(row(ben, /milk/)).toBeChecked();
+  await expect(row(ben, /[Cc]risps/)).toHaveCount(0);
+
+  // Ben is in one of them, and does not hear about the other.
+  await switcher(ben, 'Our shopping').click();
+  await expect(ben.getByRole('dialog').getByRole('button', { name: /^Our shopping/ })).toContainText('With Ana');
+  await expect(ben.getByRole('dialog').getByRole('button', { name: /^Party/ })).toHaveCount(0);
+
+  // Both are on the phone, so changing works in a shop without a signal, on the screen that is open.
+  await ana.getByRole('link', { name: 'Detailed', exact: true }).click();
+  cloud.cutOff(ana);
+  await change(ana, 'Our shopping', 'Party');
+  await expect(ana.getByRole('heading', { name: 'Detailed list' })).toBeVisible();
+  await ana.getByRole('link', { name: 'Quick list', exact: true }).click();
+  await expect(row(ana, /[Cc]risps/)).toBeVisible();
+});
+
+test('all the lists of an account come to a new phone, and leave when signing out', async ({ phone }) => {
+  const [ana, other] = await Promise.all([phone(), phone()]);
+  const email = newEmail('ana');
+  await account(ana, email);
+  await ana.getByLabel(/^Your name/).fill('Ana');
+  await ana.getByRole('button', { name: 'Start sharing' }).click();
+  await expect(shared(ana)).toBeVisible();
+  await add(ana, 'milk');
+  await ana.goto('./#/sharing');
+  await expect(ana.getByText('Everything is shared.')).toBeVisible();
+  await ana.getByRole('button', { name: 'New list' }).click();
+  await ana.getByLabel('Its name').fill('Party');
+  await ana.getByRole('button', { name: 'Make the list' }).click();
+  await expect(switcher(ana, 'Party')).toBeVisible();
+
+  await other.goto('./#/sharing');
+  await other.getByRole('radio', { name: 'Sign in' }).check();
+  await other.getByLabel('Email').fill(email);
+  await other.getByLabel('Password').fill('correct horse');
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(other.getByRole('button', { name: /^Party/ })).toBeVisible();
+  await other.getByRole('button', { name: /^Our shopping/ }).click();
+  await expect(row(other, /milk/)).toBeVisible();
+  await change(other, 'Our shopping', 'Party');
+
+  await other.goto('./#/sharing');
+  await expect(other.getByText('Everything is shared.')).toBeVisible();
+  other.on('dialog', (d) => void d.accept());
+  await other.getByRole('button', { name: 'Sign out' }).click();
+  await expect(other.getByRole('link', { name: 'Share this list' })).toBeVisible();
+  await expect(other.getByRole('button', { name: /Change list/ })).toHaveCount(0);
+  expect(await other.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).toEqual(['shopping-list']);
 });

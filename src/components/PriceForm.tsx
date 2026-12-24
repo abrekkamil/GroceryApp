@@ -13,21 +13,26 @@ interface Props {
   itemKey: string;
   name: string;
   unit: Unit;
+  /** What one weighs, so that a pack of apples can be typed as 6 pieces. */
+  gPerPiece: number | undefined;
   /** The pack to start from: the one priced now, or a usual size. */
-  start: Pick<Product, 'packSize' | 'loose'> | null;
+  start: Pick<Product, 'packSize' | 'loose'> & { packUnit?: Unit };
   saved: () => void;
 }
 
 const BIG: Partial<Record<Unit, Unit>> = { g: 'kg', ml: 'l' };
 
 /** Made for one hand in a shop: type the price, tap Save. The rest is filled in or optional. */
-export function PriceForm({ store, country, itemKey, name, unit, start, saved }: Props) {
+export function PriceForm({ store, country, itemKey, name, unit, gPerPiece, start, saved }: Props) {
   const big = BIG[unit];
-  const inBig = Boolean(big && start?.packSize && start.packSize >= 1000);
+  const units: Unit[] = [unit, ...(big ? [big] : []), ...(unit === 'g' && gPerPiece ? (['piece'] as const) : [])];
+  const inBig = Boolean(big && start.packUnit !== 'piece' && start.packSize && start.packSize >= 1000);
   const [price, setPriceText] = useState('');
-  const [size, setSize] = useState(start?.packSize ? String(inBig ? start.packSize / 1000 : start.packSize) : '');
-  const [sizeUnit, setSizeUnit] = useState<Unit>(inBig ? big! : unit);
-  const [loose, setLoose] = useState(start?.loose ?? false);
+  const [size, setSize] = useState(start.packSize ? String(inBig ? start.packSize / 1000 : start.packSize) : '');
+  const [sizeUnit, setSizeUnit] = useState<Unit>(
+    inBig ? big! : units.includes('piece') && (start.packUnit === 'piece' || (start.packUnit === undefined && !start.packSize)) ? 'piece' : unit,
+  );
+  const [loose, setLoose] = useState(start.loose);
   const [type, setType] = useState<PriceType>('normal');
   const [until, setUntil] = useState('');
   const [error, setError] = useState('');
@@ -39,18 +44,20 @@ export function PriceForm({ store, country, itemKey, name, unit, start, saved }:
     const number = size.trim() ? Number(size.replace(',', '.')) : null;
     if (!loose && number !== null && !(number > 0)) return setError('Check the pack size, such as 500.');
     const packSize = loose || number === null ? null : number * (sizeUnit === big ? 1000 : 1);
+    const packUnit = !loose && sizeUnit === 'piece' ? 'piece' : unit;
     const pack = loose
       ? `, per ${big ?? 'piece'}`
       : packSize === null
         ? ''
-        : `, ${unit === 'piece' ? packSize : formatQuantity(packSize, unit)}`;
+        : `, ${packUnit === 'piece' ? packSize : formatQuantity(packSize, unit)}`;
     await setPrice({
       storeId: store.id,
       itemKey,
       name: `${name}${pack}`,
       pence,
       packSize,
-      packUnit: unit,
+      packUnit,
+      ...(packUnit !== unit && gPerPiece ? { gPerPiece } : {}),
       loose,
       type,
       validTo: type === 'normal' || !until ? null : until,
@@ -97,10 +104,13 @@ export function PriceForm({ store, country, itemKey, name, unit, start, saved }:
                 autoComplete="off"
                 enterKeyHint="done"
               />
-              {big ? (
+              {units.length > 1 ? (
                 <select aria-label="Pack size unit" value={sizeUnit} onChange={(e) => setSizeUnit(e.target.value as Unit)}>
-                  <option value={unit}>{unit}</option>
-                  <option value={big}>{big}</option>
+                  {units.map((u) => (
+                    <option key={u} value={u}>
+                      {u === 'piece' ? 'pieces' : u}
+                    </option>
+                  ))}
                 </select>
               ) : (
                 <span>{unit === 'piece' ? 'pieces' : unit}</span>

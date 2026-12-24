@@ -11,6 +11,7 @@ import { formatMoney } from '../domain/format';
 import type { Row } from '../domain/rows';
 import { storeById, storesIn } from '../domain/stores';
 import type { Country } from '../domain/types';
+import { useRowActions } from './useRowActions';
 import { useWeekList } from './useWeekList';
 
 interface Props {
@@ -29,6 +30,7 @@ export function DetailedScreen({ week, setWeek, settings }: Props) {
   const [onlyUnpriced, setOnlyUnpriced] = useState(false);
   const [open, setOpen] = useState<OpenItem | null>(null);
   const [finding, setFinding] = useState(false);
+  const { got, remove, toast } = useRowActions(week, country);
 
   const shopping = inShopOrder(list?.shopping ?? [], country);
   const ticked = shopping.filter(isTicked).length;
@@ -46,6 +48,8 @@ export function DetailedScreen({ week, setWeek, settings }: Props) {
       priced
       tick={() => void tick(week, row)}
       open={(price) => setOpen(openItem(row, price))}
+      got={() => void got(row)}
+      remove={() => remove(row.line)}
     />
   );
   const moveAll = () => void moveToDetailed(week, waiting.map((r) => r.itemKey));
@@ -160,6 +164,8 @@ export function DetailedScreen({ week, setWeek, settings }: Props) {
         </div>
       )}
 
+      {shopping.length > 0 && <p className="hint">Swipe right when you have it, or left to delete it.</p>}
+
       {stores.length > 1 ? (
         stores.map((id) => {
           const here = visible.filter((r) => r.storeId === id);
@@ -198,8 +204,17 @@ export function DetailedScreen({ week, setWeek, settings }: Props) {
         <FindSheet list={list} week={week} country={country} close={() => setFinding(false)} />
       )}
       {list && open && (
-        <ItemSheet key={open.key} open={open} list={list} week={week} country={country} close={() => setOpen(null)} />
+        <ItemSheet
+          key={open.key}
+          open={open}
+          list={list}
+          week={week}
+          country={country}
+          remove={remove}
+          close={() => setOpen(null)}
+        />
       )}
+      {toast}
     </>
   );
 }

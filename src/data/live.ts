@@ -10,17 +10,20 @@ export interface Sharing {
   /** Changes made here that the others have not been sent. */
   waiting: number;
   message: string;
+  /** The list that is open. */
   household: Household | null;
+  /** All of the person's lists. Null until the server has said. */
+  lists: Household[] | null;
 }
 
-let now: Sharing = { state: 'starting', waiting: 0, message: '', household: null };
+let now: Sharing = { state: 'starting', waiting: 0, message: '', household: null, lists: null };
 const listeners = new Set<() => void>();
 const set = (change: Partial<Sharing>) => {
   now = { ...now, ...change };
   listeners.forEach((l) => l());
 };
 
-/** How sharing is going. Only means something while a shared list is open. */
+/** How sharing is going. Apart from `lists`, it only means something while a shared list is open. */
 export const useSharing = (): Sharing =>
   useSyncExternalStore(
     (listener) => {
@@ -53,6 +56,7 @@ export function syncNow(): Promise<void> {
 
 /** Sends what it can, but does not wait long for a bad signal. Returns how many changes are still only here. */
 export async function sendAll(): Promise<number> {
+  if (!space) return 0;
   await Promise.race([syncNow(), new Promise((done) => setTimeout(done, 8000))]);
   return waiting();
 }
@@ -96,15 +100,18 @@ async function share(): Promise<void> {
   }
 }
 
-/** Also finds out whether this person is still in the list. */
-export async function loadPeople(): Promise<void> {
-  if (!space) return;
+/** Asks for the person's lists and who is in them, and so whether they are still in this one. */
+export async function loadPeople(): Promise<Household[]> {
+  const lists = await households();
+  set({ lists });
+  if (!space) return lists;
   const { id } = space;
-  const household = (await households()).find((h) => h.id === id) ?? null;
+  const household = lists.find((h) => h.id === id) ?? null;
   peopleAt = Date.now();
   const saved = currentSpace();
   if (household && saved?.id === id && saved.name !== household.name) setSpace({ id, name: household.name });
   set(household ? { household } : { household: null, state: 'removed' });
+  return lists;
 }
 
 /** Keeps a shared list up to date for as long as the app is open. */
@@ -112,7 +119,7 @@ export function startSharing(): void {
   followOtherTabs(space);
   if (!space) return;
   // Watches the phone's own storage, so no screen has to say that it changed something.
-  liveQuery(waiting).subscribe({
+  liveQuery(() => waiting()).subscribe({
     next: (count) => {
       set({ waiting: count });
       if (count > 0) setTimeout(() => void syncNow(), 200);

@@ -1,4 +1,5 @@
 import type { KindId } from '../domain/cookbook';
+import { ingredientById } from '../domain/ingredients';
 import type { AisleId } from '../domain/types';
 
 /** Pictures make a line quicker to spot in the shop. They come with the phone,
@@ -24,7 +25,7 @@ const BY_ITEM: Record<string, string> = {
   carrot: '🥕', courgette: '🥒', cucumber: '🥒', aubergine: '🍆', 'bell-pepper': '🫑', chilli: '🌶️',
   tomato: '🍅', 'cherry-tomato': '🍅', broccoli: '🥦', cauliflower: '🥦', mushroom: '🍄',
   'green-beans': '🫛', peas: '🫛', squash: '🎃', avocado: '🥑', ginger: '🫚', lemon: '🍋', lime: '🍋',
-  orange: '🍊', apple: '🍎', banana: '🍌', basil: '🌿', parsley: '🌿', coriander: '🌿', mint: '🌿',
+  orange: '🍊', apple: '🍎', 'apple-granny-smith': '🍏', 'apple-golden': '🍏', banana: '🍌', basil: '🌿', parsley: '🌿', coriander: '🌿', mint: '🌿',
   rosemary: '🌿', thyme: '🌿', sage: '🌿', rocket: '🌿', asparagus: '🌿',
   'chicken-breast': '🍗', 'chicken-thigh': '🍗', 'beef-mince': '🥩', 'pork-mince': '🥩', 'beef-steak': '🥩',
   sausage: '🌭', bacon: '🥓', pancetta: '🥓', guanciale: '🥓', salmon: '🐟', cod: '🐟', prawns: '🦐',
@@ -61,7 +62,7 @@ const BY_ITEM: Record<string, string> = {
 
 export const Tile = ({ id, aisle }: { id: string | null; aisle: AisleId }) => (
   <span className="tile" data-aisle={aisle} aria-hidden="true">
-    {(id && BY_ITEM[id]) || BY_AISLE[aisle]}
+    {BY_ITEM[id ?? ''] ?? BY_ITEM[ingredientById.get(id ?? '')?.kindOf ?? ''] ?? BY_AISLE[aisle]}
   </span>
 );
 

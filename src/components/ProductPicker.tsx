@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { Ingredients } from '../data/store';
-import { searchNames } from '../domain/cookbook';
-import { search } from '../domain/search';
+import { searchProducts } from '../domain/cookbook';
 import type { Country } from '../domain/types';
 import { namesFor } from './controls';
 import { Icon } from './Icon';
@@ -21,7 +20,7 @@ export function ProductPicker(props: {
   const { ingredients, country, suggestionId } = props;
   const suggestion = ingredients.byId.get(suggestionId ?? '');
   const found = query.trim()
-    ? search(query, ingredients.list.filter((i) => !i.ignore), (i) => ({ names: searchNames(i), ingredients: [] })).slice(0, FEW)
+    ? searchProducts(query, ingredients.list).slice(0, FEW)
     : suggestion
       ? [suggestion]
       : [];

@@ -167,3 +167,29 @@ describe('two changes to the same thing', () => {
     expect(await remote.pull(last)).toMatchObject([{ key: 'soup', data: { v: 2 }, updatedAt: 30 }]);
   });
 });
+
+describe('one person with several lists', () => {
+  it('can share each of them with other people', async () => {
+    const { owner, member, household } = await setUp();
+    const party = await server.call(owner, 'create_household', 'Party', 'Ana');
+    await server.push(owner, party, [entry('punch')]);
+    const names = (user: string) =>
+      server.as<{ name: string }>(user, 'select name from public.households order by created_at').then((rows) => rows.map((r) => r.name));
+    expect(await names(owner)).toEqual(['Home', 'Party']);
+
+    // Being in one of somebody's lists says nothing about the others.
+    expect(await names(member)).toEqual(['Home']);
+    expect(await read(member, party)).toEqual([]);
+    await expect(server.push(member, party, [entry('spam')])).rejects.toThrow(refused);
+    expect((await read(owner, household)).map((r) => r.key)).toEqual(['soup']);
+    expect((await read(owner, party)).map((r) => r.key)).toEqual(['punch']);
+  });
+
+  it('can leave one and stay in the other', async () => {
+    const { owner, household } = await setUp();
+    const party = await server.call(owner, 'create_household', 'Party', 'Ana');
+    await server.call(owner, 'leave_household', party);
+    const left = await server.as<{ id: string }>(owner, 'select id from public.households');
+    expect(left.map((h) => h.id)).toEqual([household]);
+  });
+});

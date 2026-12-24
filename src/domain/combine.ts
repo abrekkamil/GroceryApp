@@ -88,7 +88,8 @@ export function combine({ recipes, items, meals, manual, ingredients }: CombineI
 
   const add = (item: ParsedLine, scale: number, source: Omit<Source, 'amount' | 'unit'>) => {
     const ingredient = item.ingredientId ? (ingredients.get(item.ingredientId) ?? null) : null;
-    if (ingredient?.ignore) return;
+    // A recipe's water comes from the tap. Water that was typed is to be bought.
+    if (ingredient?.ignore && source.kind === 'recipe') return;
     if (item.amount === null || item.unit === null) {
       unmeasured.push({ item, source: { ...source, amount: null, unit: null } });
       return;

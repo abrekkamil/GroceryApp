@@ -76,6 +76,15 @@ button:disabled { cursor: default; opacity: 0.4; }
 /* Header */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; }
 .top .button { flex: none; }
+.top-title { position: relative; min-width: 0; }
+.switcher {
+  display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 4px 0; border: 0; background: none;
+  color: var(--muted); font-weight: 600; font-size: 0.875rem;
+}
+.switcher > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switcher .icon { width: 16px; height: 16px; transform: rotate(90deg); }
+/* The title belongs to it, so that there is enough to tap. */
+.switcher::after { content: ''; position: absolute; inset: 0; }
 .top-actions { display: flex; align-items: center; gap: 4px; }
 .week-picker {
   display: flex; align-items: center; justify-content: space-between;
@@ -208,6 +217,23 @@ a.row-main { text-decoration: none; }
 .ticked .row-price, .ticked .amount { color: var(--muted); font-weight: 500; }
 @keyframes pop { 40% { transform: scale(1.18); } }
 
+/* Swiping a row */
+.swipe { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.swipe + .swipe { border-top: 1px solid var(--line); }
+.swipe[data-side], .rows:has(> [data-side]) { overflow: hidden; }
+.swipe > .row { position: relative; transition: transform 0.18s ease; }
+.swipe[data-side] > .row { background: var(--card); }
+.swipe-under { --act: var(--good); position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 20px; font-weight: 700; color: var(--act); background: var(--soft); }
+.swipe[data-side='left'] > .swipe-under { --act: var(--bad); flex-direction: row-reverse; }
+.swipe-under.ready { color: var(--card); background: var(--act); }
+.toast {
+  position: fixed; z-index: 4; inset: auto 16px calc(92px + env(safe-area-inset-bottom)); max-width: 588px; margin: 0 auto;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 8px 8px 18px;
+  border-radius: 24px; background: var(--hero); color: var(--on-hero); font-weight: 600; box-shadow: 0 14px 36px -12px rgb(6 26 17 / 0.5);
+}
+.toast > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.toast-actions { display: flex; gap: 6px; margin-left: auto; }
+
 /* Stores */
 .store-badge { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; font-weight: 800; color: #fff; background: #4b5a52; }
 .store-badge[data-store='tesco'] { background: #1f4fa3; }
@@ -298,6 +324,8 @@ a.row-main { text-decoration: none; }
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 4px 16px; }
 .chip { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--soft); font-weight: 600; font-size: 0.9375rem; }
 .chip[aria-pressed='true'] { background: var(--ink); color: var(--card); }
+.kinds { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.kinds .chips { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
 
 /* Week */
 .days { display: grid; gap: 10px; }
@@ -334,6 +362,17 @@ a.row-main { text-decoration: none; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .mini-form { display: grid; gap: 8px; }
 .panel { padding: 18px; display: grid; gap: 12px; }
+.list-rows { display: grid; }
+.list-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 0; border: 0;
+  background: none; text-align: left;
+}
+.list-rows li + li { border-top: 1px solid var(--line); }
+.list-row > .icon { color: var(--muted); }
+.list-row[aria-current] { cursor: default; }
+.list-row[aria-current] > .icon { color: var(--good); }
+.list-row .row-text { flex: 1; }
+.list-row:disabled { opacity: 1; }
 .own li, .store-settings li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
 .store-settings li { flex-wrap: wrap; gap: 0 12px; }
 .store-settings li + li { border-top: 1px solid var(--line); }

@@ -8,6 +8,7 @@ import type { Settings } from '../data/store';
 import { formatMoney } from '../domain/format';
 import { cheapestFor } from '../domain/rows';
 import { storeById } from '../domain/stores';
+import { useRowActions } from './useRowActions';
 import { useWeekList } from './useWeekList';
 
 interface Props {
@@ -21,6 +22,7 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
   const { country } = settings;
   const list = useWeekList(week, settings);
   const [open, setOpen] = useState<OpenItem | null>(null);
+  const { remove, toast } = useRowActions(week, country);
   const names = (keys: string[]) =>
     keys.map((key) => nameOf(list!.shopping.find((r) => r.line.key === key)!.line, country)[0]).join(', ');
   const comparison = list?.comparison;
@@ -141,8 +143,17 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
       )}
 
       {list && open && (
-        <ItemSheet key={open.key} open={open} list={list} week={week} country={country} close={() => setOpen(null)} />
+        <ItemSheet
+          key={open.key}
+          open={open}
+          list={list}
+          week={week}
+          country={country}
+          remove={remove}
+          close={() => setOpen(null)}
+        />
       )}
+      {toast}
     </>
   );
 }

@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { haveAtHome } from '../data/home';
-import { moveToDetailed, moveToQuick, pick } from '../data/lists';
+import { alreadyHave, chooseKind, moveToDetailed, moveToQuick, pick } from '../data/lists';
 import { chooseProduct } from '../data/prices';
-import { changeManualItem, removeManualItem, setStatus } from '../data/store';
-import type { Source } from '../domain/combine';
+import { changeManualItem, removeManualItem } from '../data/store';
+import type { ListLine, Source } from '../domain/combine';
 import { formatAmount, formatQuantity } from '../domain/format';
 import type { Row } from '../domain/rows';
 import { storeById } from '../domain/stores';
@@ -11,6 +10,7 @@ import type { Country } from '../domain/types';
 import { dayName } from '../domain/week';
 import type { ShownList } from '../screens/useWeekList';
 import { Icon } from './Icon';
+import { KindPicker } from './KindPicker';
 import { namesFor } from './controls';
 import { ProductChoices } from './ProductChoices';
 import { Sheet } from './Sheet';
@@ -31,9 +31,10 @@ export function ItemSheet(props: {
   list: ShownList;
   week: string;
   country: Country;
+  remove: (line: ListLine) => Promise<void>;
   close: () => void;
 }) {
-  const { open, list, week, country, close } = props;
+  const { open, list, week, country, remove, close } = props;
   // "Bananas" becomes another line once it has an amount, but it is still the same item.
   const row = list.rows.find((r) => r.line.key === open.key) ?? list.rows.find((r) => r.itemKey === open.itemKey);
   if (!row) return null;
@@ -41,7 +42,7 @@ export function ItemSheet(props: {
   const { line, itemKey, need, storeId, detailed } = row;
   const [name, second] = namesFor(line.nameEn, line.nameIt, country);
   const amount = formatAmount(line);
-  const choice = list.prices.choiceFor(storeId, itemKey);
+  const choice = list.prices.choiceFor(storeId, need.itemKey);
 
   return (
     <Sheet
@@ -60,10 +61,13 @@ export function ItemSheet(props: {
         </span>
       }
     >
+      <KindPicker itemKey={itemKey} kind={row.kind} choose={(kind) => void chooseKind(week, itemKey, kind)} />
+
       <section aria-labelledby="where">
         <h3 id="where">{detailed ? 'Where to buy' : 'Choose a product'}</h3>
         {!detailed && <p className="hint">Choosing one moves it to your detailed list.</p>}
         <ProductChoices
+          key={need.itemKey}
           name={line.nameEn}
           need={need}
           storeIds={list.storeIds}
@@ -71,8 +75,8 @@ export function ItemSheet(props: {
           prices={list.prices}
           ingredient={list.ingredients.byId.get(line.ingredientId ?? '')}
           current={detailed ? { storeId, productId: row.quote?.product.id ?? choice ?? null } : null}
-          choose={(id, productId) => {
-            void pick(week, itemKey, id, productId);
+          choose={(chosen) => {
+            void pick(week, itemKey, chosen.storeId, chosen.productId, chosen.itemKey);
             if (!detailed) close();
           }}
           edit={{ start: open.price ? storeId : null, saved: () => open.price && close() }}
@@ -81,7 +85,7 @@ export function ItemSheet(props: {
           <button
             className="button small"
             type="button"
-            onClick={() => void chooseProduct(storeId, itemKey, null)}
+            onClick={() => void chooseProduct(storeId, need.itemKey, null)}
           >
             Use the cheapest own brand at {storeById.get(storeId)!.name}
           </button>
@@ -114,14 +118,23 @@ export function ItemSheet(props: {
             className="button wide"
             type="button"
             onClick={async () => {
-              await haveAtHome({ ...line, name: line.nameEn });
-              await setStatus(week, line.key, 'none', null);
+              await alreadyHave(week, line, need.itemKey);
               close();
             }}
           >
             <Icon name="home" /> I have this at home
           </button>
         )}
+        <button
+          className="button wide danger"
+          type="button"
+          onClick={() => {
+            void remove(line);
+            close();
+          }}
+        >
+          <Icon name="bin" /> Delete from this list
+        </button>
       </div>
     </Sheet>
   );

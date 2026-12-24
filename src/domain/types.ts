@@ -30,6 +30,10 @@ export interface Ingredient {
   per?: Partial<Record<Unit, number>>;
   /** Never put on the list, such as water. */
   ignore?: boolean;
+  /** The plain thing it is a kind of: "apple" for Gala apples. */
+  kindOf?: string;
+  /** What to call it next to the other kinds: "Gala". */
+  short?: string;
 }
 
 export interface ParsedLine {
@@ -90,8 +94,11 @@ export interface ManualItem extends ParsedLine, Synced {
   week: string;
 }
 
-/** "none" clears an earlier tap. It is kept as a row so it can reach other phones. */
-export type StatusState = 'to-buy' | 'bought' | 'at-home' | 'none';
+/**
+ * "off" is a recipe's ingredient left out this week. "none" clears an earlier
+ * tap. It is kept as a row so it can reach other phones.
+ */
+export type StatusState = 'to-buy' | 'bought' | 'at-home' | 'off' | 'none';
 
 export interface ListStatus {
   week: string;

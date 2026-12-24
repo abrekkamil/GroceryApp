@@ -99,7 +99,8 @@ describe('comparing', () => {
 });
 
 describe('the prices found on 23 December 2026', () => {
-  const at = (storeId: string) => PRICE_TEST.products.filter((p) => p.storeId === storeId);
+  const at = (storeId: string) =>
+    PRICE_TEST.products.filter((p) => p.storeId === storeId && !p.itemKey.startsWith('apple-'));
 
   it('has as many as the brief counted at each store', () => {
     expect(Object.fromEntries(STORES.filter((s) => !s.extra).map((s) => [s.id, at(s.id).length]))).toEqual({
@@ -109,12 +110,13 @@ describe('the prices found on 23 December 2026', () => {
 
   it('gives every price a known ingredient, a matching unit, a source and a date', () => {
     for (const p of PRICE_TEST.products) {
-      expect(ingredientsById.get(p.itemKey)?.base, p.id).toBe(p.packUnit);
+      // Apples are sold by the piece. Their weight says how many a recipe needs.
+      expect(ingredientsById.get(p.itemKey)?.base, p.id).toBe(p.gPerPiece ? 'g' : p.packUnit);
       expect(p.loose || p.packSize! > 0, p.id).toBe(true);
       const prices = PRICE_TEST.prices.filter((x) => x.productId === p.id);
       expect(prices.length, p.id).toBeGreaterThan(0);
       for (const x of prices) {
-        expect(x).toMatchObject({ source: 'online', seenOn: '2026-12-23' });
+        expect(x).toMatchObject({ source: 'online', seenOn: p.itemKey.startsWith('apple-') ? '2026-12-24' : '2026-12-23' });
         expect(Number.isInteger(x.pence) && x.pence > 0, p.id).toBe(true);
       }
     }

@@ -7,9 +7,9 @@ prices at a chosen supermarket in the UK or Italy. The full specification is
 **Status (24 December 2026):** built so far: quantities and recipes (Stage 1), the modern
 look, "At home", typed prices, stores and comparison (parts of Stages 3 and 5, built early at
 the owner's request), recipe search with built-in dishes, receipts and spending, the quick and
-detailed lists with a choice of products, and now sharing (Stage 2). Waiting for the owner's
-approval of sharing. It was tested against the project's own SQL in a Postgres in memory, not yet
-against the real Supabase project. It is published from the repository `GroceryApp`.
+detailed lists with a choice of products, and sharing (Stage 2), which is live from the repository
+`GroceryApp` and in use by the owner. Added after that, waiting for the owner's approval: several
+lists in one account, kinds of one thing (Gala or Pink Lady apples), and swiping items.
 Receipts were tested only on imitation photos drawn for the purpose (`e2e/receipt.jpg` is one),
 never on a real one.
 
@@ -18,7 +18,9 @@ never on a real one.
 1. Recipe search (built). 2. Receipts and spending (built).
 3. Quick list and detailed list, with products to choose from different stores (built).
 4. Sharing: logins, and several people changing one list (Stage 2 of the brief, built).
-5. Next, after approval: the owner's local stores, flyer links, loyalty cards, then online look-ups (Stage 4).
+   Several lists in one account, kinds of one thing, and swiping items (built).
+5. Next, after approval: the owner's local stores, flyer links, loyalty cards, then online look-ups
+   (Stage 4). The owner was asked whether look-ups should come first.
 
 ## Commands
 
@@ -63,7 +65,8 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
 - `src/domain/`: plain functions with no database or network. `parse.ts` reads a recipe
   line, `match.ts` finds the ingredient, `units.ts` converts, `combine.ts` builds the
   list, `status.ts` works out what is still to buy, `ingredients.ts` is the product list
-  (over 400, including household goods).
+  (over 400, including household goods). `kinds.ts` adds the kinds of some of them, each an
+  ingredient of its own with `kindOf`, so that it has its own prices.
   `pricing.ts` chooses a price and product (`PriceBook`), `compare.ts` compares stores,
   `rows.ts` joins list, prices and home stock into what the screens show.
   `choices.ts` lists what each store has for one item, and finds products by typing.
@@ -81,15 +84,20 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
 - **Sharing:** the phone's own database stays the one the screens use. `sync.ts` compares it with
   what was sent before (table `sent`), sends the difference and fetches what is new, so no other
   code has to report a change. `live.ts` decides when, `cloud.ts` is the only file that talks to
-  Supabase, `space.ts` and `household.ts` switch between the phone's own list and a shared one.
+  Supabase, `space.ts` and `household.ts` keep several lists on one phone, and `switching.ts`
+  changes from one to another.
   `supabase/schema.sql` holds the tables and access rules. All kinds of rows go in one table,
   `entries`, as the phone keeps them.
 - **The two lists** are one list of the week's items plus the table `detailed`, which says which
   items have moved on and the store chosen for each. `src/data/lists.ts` moves and picks.
   `ListScreen` is the quick list, `DetailedScreen` the detailed one, `CompareScreen` opens from it.
+- **Swiping:** `SwipeRow` is the gesture, `useRowActions` what it does on both lists, `Toast` the
+  message with "Undo". Right ticks the item, and the message offers "I already had it", which puts
+  it in "At home" and takes it out of the total. Left deletes.
 - `src/screens/`, `src/components/`: the interface. Routes use the `#` part of the address.
-- `src/domain/priceTest.ts` holds the 120 prices of the owner's test on 23 December 2026.
-  They follow the normal rules for online prices, so they stop being used on 6 January 2027.
+- `src/domain/priceTest.ts` holds the 120 prices of the owner's test on 23 December 2026, and
+  15 of apples found by web search a day later. They follow the normal rules for online prices,
+  so they stop being used on 6 and 7 January 2027. Nothing in the app fetches a price yet.
   Delete the file when Stage 4 brings real look-ups.
 - `tests/brief-*.test.ts` hold the brief's own tests. Do not loosen them.
 
@@ -99,6 +107,13 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   preparation word, the line stays "not recognised" and the app only suggests a match.
   Be careful adding to `DESCRIPTORS` in `match.ts`: "ground" would turn ground ginger
   into fresh ginger.
+- **Kinds.** A line says "apples" until a kind is chosen, on either list. The choice is kept in
+  `detailed.kind`, so the line's `key` stays the same. A kind that was typed ("gala apples") is a
+  line of its own. "Any kind" can be priced with any of them, but a chosen kind only with its own
+  price. At home, any kind does for plain apples, and apples of an unknown kind do for any, but
+  Gala never stands in for Pink Lady (`homeForAll` and `takeFrom` in `home.ts`).
+- Fruit sold by the piece keeps its pack as pieces (`gPerPiece` links it to grams), so the app shows
+  a price each, not a price per kg that no store gave.
 - **Never guess a size.** Cups, glasses and packs that differ between countries keep
   their own line. Typical weights in `ingredients.ts` cover only pieces, spoons and tins.
 - Pieces are rounded up only when shown, after adding.
@@ -133,26 +148,36 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   apart from the names used for recipes.
 - Prices from a receipt carry its date and `receiptId`. Deleting the receipt stops them counting.
 - Pounds and euros are never added together.
+- "Coop" is several separate co-operatives with their own prices. The online ones here are from
+  Unicoop Etruria, and the app says so next to each (`onlineFrom` in `stores.ts`).
 - Carrefour is a store marked `extra`: compared only once it is turned on or a receipt is saved.
 - **At home:** a tick records whole packs. "Put away" moves ticked items home, "Cooked" takes
   a meal's ingredients out, and undo puts back exactly what was taken.
 - Food at home goes to the earlier weeks first, so two weeks never count the same food.
 - "Need it" and "Buy anyway" win over what is at home, for that week only.
+- **Deleting** something typed deletes it. A recipe's ingredient is only left out that week (status
+  `off`) and can be put back; the recipe never changes. It returns in full when it is typed again,
+  when another meal needs it or when the amount grows, so nothing goes missing unseen (`isOff`).
+- Whatever a swipe does must also be on a button, for people who cannot swipe.
+- Water in a recipe comes from the tap and is not bought. Water that was typed is on the list.
+  Before 24 December 2026 the app dropped it without saying so: never do that with typed items.
 - Weeks run Monday to Sunday. Dates are plain `YYYY-MM-DD` text.
 
-- **A shared list has its own database on the phone** (`shopping-list-<household id>`). Joining
-  never mixes with or replaces what was there, and leaving brings it back. A page keeps to the
+- **Each list has its own database on the phone** (`shopping-list-<household id>`, and
+  `shopping-list` for the phone's own). They never mix, and any of them opens without a signal.
+  The first list an account starts gets everything on the phone. A later one starts without items,
+  with the recipes and prices if wanted. Changing list sends what is waiting first, or keeps it. A page keeps to the
   list it opened (`openedSpace`), so that two tabs never send one household's data to another.
 - Between two changes to the same thing the later `updatedAt` wins. A change is always later than
   the one it replaces, even on a phone with a slow clock (see the hook in `db.ts`). What to fetch
   is decided by the server's own counter `seq`, never by a clock.
 - Everybody in a household can change everything in it. Only the owner invites and removes. A code
   works once, for a week, and only its fingerprint is stored.
-- Country, stores and cards are each phone's own, not shared. Recipe lines are not sent: each
+- Country, stores and cards are each phone's own for each list, not shared. Recipe lines are not sent: each
   phone reads them from the recipe's text.
 - What arrives from the server is checked like a backup file (`isValid`), because another phone
   wrote it.
-- Signing out takes the shared list off the phone, after sending what is waiting.
+- Signing out takes all of the account's lists off the phone, after sending what is waiting.
 - There is no "forgot password", because it needs an email service. The owner can remove the old
   account from the list and invite the new one.
 
@@ -184,8 +209,13 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   from the finger.
 - Vite allows one preview server at a time, so stop `npm run preview` before the browser tests
   if it is on another port.
-- Only 21 of the 413 products have a price (checked on 24 December 2026): 20 at the UK stores and
-  20 in Italy, of which 6 at all three Italian stores. That covers about a third of the lines in the
+- Only 21 of the 413 plain products and 5 kinds of apple have a price (checked on 24 December
+  2026): 20 at the UK stores and 20 in Italy, of which 6 at all three Italian stores. That covers about a third of the lines in the
   built-in dishes. Everything else is unpriced until the user types a price or saves a receipt.
+- **Reading store pages** (checked on 24 December 2026, before Stage 4): Tesco and Asda refuse
+  automated visits (403), so leave their pages alone. Aldi's pages open, but its terms forbid
+  automated collection without written consent. Morrisons' pages open, `robots.txt` allows them,
+  and its terms of sale say nothing about it; its website terms were not found. Web search with
+  `allowed_domains`, as in the brief, needs no visit to a store's site.
 - Playwright cannot test offline use in WebKit. Check that on a real iPhone.
 - On an iPhone, Safari and the installed app keep separate data.

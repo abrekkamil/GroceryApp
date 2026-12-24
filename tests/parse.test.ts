@@ -145,7 +145,7 @@ describe('telling similar ingredients apart', () => {
 
   it('uses the amount to tell a pepper from pepper', () => {
     expect(read('1 pepper')[2]).toBe('bell-pepper');
-    expect(read('2 red peppers')[2]).toBe('bell-pepper');
+    expect(read('2 red peppers')[2]).toBe('bell-pepper-red');
     expect(read('1 tsp pepper')[2]).toBe('black-pepper');
     expect(read('pepper to taste')[2]).toBe('black-pepper');
     expect(read('2 peperoni')[2]).toBe('bell-pepper');

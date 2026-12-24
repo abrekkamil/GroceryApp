@@ -78,8 +78,8 @@ export function SettingsScreen({ settings }: { settings: Settings }) {
       <a className="card link-card" href="#/sharing">
         <Icon name="people" />
         <span>
-          Sharing
-          <small>{space ? `"${space.name}"` : 'Change one list together with other people'}</small>
+          Lists and sharing
+          <small>{space ? `"${space.name}" is open` : 'Several lists, on your own or with other people'}</small>
         </span>
         <Icon name="next" />
       </a>
@@ -146,7 +146,9 @@ export function SettingsScreen({ settings }: { settings: Settings }) {
       <section className="card panel">
         <h2>Backup</h2>
         <p>
-          {space ? 'The shared list is on this phone and on the server.' : 'Everything is saved on this phone only.'}{' '}
+          {space
+            ? `"${space.name}" is on this phone and on the server. A backup holds only the list that is open.`
+            : 'Everything is saved on this phone only.'}{' '}
           {settings.lastBackup
             ? `Last backup: ${shortDate(localDate(new Date(settings.lastBackup)))}.`
             : 'You have not saved a backup yet.'}

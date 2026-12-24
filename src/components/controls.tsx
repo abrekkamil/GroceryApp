@@ -3,11 +3,15 @@ import type { Row } from '../domain/rows';
 import { storeById } from '../domain/stores';
 import type { Country } from '../domain/types';
 import { addWeeks, localDate, weekLabel, weekStart } from '../domain/week';
+import { ListSwitcher } from './ListSwitcher';
 import { Icon } from './Icon';
 
 export const Header = ({ title, children }: { title: string; children?: ReactNode }) => (
   <header className="top">
-    <h1>{title}</h1>
+    <div className="top-title">
+      <ListSwitcher />
+      <h1>{title}</h1>
+    </div>
     <div className="top-actions">
       {children}
       <a className="icon-button" href="#/settings" aria-label="Settings">

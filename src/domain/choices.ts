@@ -1,10 +1,9 @@
 import { combine, type ListLine } from './combine';
-import { searchNames } from './cookbook';
+import { searchProducts } from './cookbook';
 import { formatAsWritten } from './format';
 import type { Matcher } from './match';
 import { parseLine } from './parse';
 import type { Need, Offer, PriceBook } from './pricing';
-import { search } from './search';
 import type { Ingredient } from './types';
 
 export interface Choice extends Offer {
@@ -48,6 +47,8 @@ export function choicesFor(prices: PriceBook, storeIds: string[], need: Need): C
 export interface Found {
   /** What goes on the list when it is chosen, such as "6 bananas". */
   text: string;
+  /** The same for one kind of it, such as "6 Gala apples". */
+  textFor: (kind: Ingredient) => string;
   /** How it would look on the list, with the amount worked out. */
   line: ListLine;
 }
@@ -62,13 +63,13 @@ export function findProducts(
   if (!query.trim()) return [];
   const typed = parseLine(query, matcher);
   const known = [typed.ingredientId, typed.suggestionId].flatMap((id) => byId.get(id ?? '') ?? []);
-  const found = search(typed.name || query, list, (i) => ({ names: searchNames(i), ingredients: [] }));
-  const products = [...new Set([...known.slice(0, 1), ...found, ...known])].filter((i) => !i.ignore);
+  const products = [...new Set([...known.slice(0, 1), ...searchProducts(typed.name || query, list), ...known])];
   return products.slice(0, FEW).flatMap((i) => {
     const amount = typed.amount === null || !typed.unit ? '' : `${formatAsWritten(typed.amount, typed.unit)} `;
-    const text = typed.ingredientId === i.id ? query.trim() : `${amount}${i.en}`;
+    const textFor = (one: Ingredient) => `${amount}${one.en}`;
+    const text = typed.ingredientId === i.id ? query.trim() : textFor(i);
     const item = { ...parseLine(text, matcher), ingredientId: i.id, id: 'new', week: '', updatedAt: 0, deletedAt: null };
     const [line] = combine({ recipes: [], items: [], meals: [], manual: [item], ingredients: byId });
-    return line ? [{ text, line }] : [];
+    return line ? [{ text, textFor, line }] : [];
   });
 }
