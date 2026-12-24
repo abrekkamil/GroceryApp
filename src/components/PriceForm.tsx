@@ -1,0 +1,135 @@
+import { useState, type FormEvent } from 'react';
+import { setPrice } from '../data/prices';
+import { currency, formatQuantity, readPrice } from '../domain/format';
+import type { PriceType, Product } from '../domain/pricing';
+import type { Store } from '../domain/stores';
+import type { Country, Unit } from '../domain/types';
+import { localDate } from '../domain/week';
+import { Segmented } from './controls';
+
+interface Props {
+  store: Store;
+  country: Country;
+  itemKey: string;
+  name: string;
+  unit: Unit;
+  /** The pack to start from: the one priced now, or a usual size. */
+  start: Pick<Product, 'packSize' | 'loose'> | null;
+  saved: () => void;
+}
+
+const BIG: Partial<Record<Unit, Unit>> = { g: 'kg', ml: 'l' };
+
+/** Made for one hand in a shop: type the price, tap Save. The rest is filled in or optional. */
+export function PriceForm({ store, country, itemKey, name, unit, start, saved }: Props) {
+  const big = BIG[unit];
+  const inBig = Boolean(big && start?.packSize && start.packSize >= 1000);
+  const [price, setPriceText] = useState('');
+  const [size, setSize] = useState(start?.packSize ? String(inBig ? start.packSize / 1000 : start.packSize) : '');
+  const [sizeUnit, setSizeUnit] = useState<Unit>(inBig ? big! : unit);
+  const [loose, setLoose] = useState(start?.loose ?? false);
+  const [type, setType] = useState<PriceType>('normal');
+  const [until, setUntil] = useState('');
+  const [error, setError] = useState('');
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    const pence = readPrice(price);
+    if (pence === null) return setError('Type a price, such as 1.95.');
+    const number = size.trim() ? Number(size.replace(',', '.')) : null;
+    if (!loose && number !== null && !(number > 0)) return setError('Check the pack size, such as 500.');
+    const packSize = loose || number === null ? null : number * (sizeUnit === big ? 1000 : 1);
+    const pack = loose
+      ? `, per ${big ?? 'piece'}`
+      : packSize === null
+        ? ''
+        : `, ${unit === 'piece' ? packSize : formatQuantity(packSize, unit)}`;
+    await setPrice({
+      storeId: store.id,
+      itemKey,
+      name: `${name}${pack}`,
+      pence,
+      packSize,
+      packUnit: unit,
+      loose,
+      type,
+      validTo: type === 'normal' || !until ? null : until,
+    });
+    saved();
+  };
+
+  const types: [PriceType, string][] = [
+    ['normal', 'Normal'],
+    ['offer', 'Offer'],
+    ...(store.card ? ([['loyalty', 'With card']] as [PriceType, string][]) : []),
+  ];
+
+  return (
+    <form className="price-form" onSubmit={save}>
+      <div className="price-fields">
+        <label>
+          <span>{loose ? `Price per ${big ?? 'piece'}` : 'Price'}</span>
+          <span className="money">
+            <span aria-hidden="true">{currency(country)}</span>
+            <input
+              autoFocus
+              data-first
+              inputMode="decimal"
+              value={price}
+              onChange={(e) => {
+                setPriceText(e.target.value);
+                setError('');
+              }}
+              placeholder="0.00"
+              autoComplete="off"
+              enterKeyHint="done"
+            />
+          </span>
+        </label>
+        {!loose && (
+          <label>
+            <span>Pack size (optional)</span>
+            <span className="money">
+              <input
+                inputMode="decimal"
+                value={size}
+                onChange={(e) => setSize(e.target.value)}
+                autoComplete="off"
+                enterKeyHint="done"
+              />
+              {big ? (
+                <select aria-label="Pack size unit" value={sizeUnit} onChange={(e) => setSizeUnit(e.target.value as Unit)}>
+                  <option value={unit}>{unit}</option>
+                  <option value={big}>{big}</option>
+                </select>
+              ) : (
+                <span>{unit === 'piece' ? 'pieces' : unit}</span>
+              )}
+            </span>
+          </label>
+        )}
+      </div>
+      {big && (
+        <label className="check">
+          <input type="checkbox" checked={loose} onChange={(e) => setLoose(e.target.checked)} />
+          Sold loose, price per {big}
+        </label>
+      )}
+      <Segmented label={`Kind of price at ${store.name}`} value={type} options={types} onChange={setType} />
+      {type !== 'normal' && (
+        <label className="stacked">
+          <span>Last day of the offer (7 days if left empty)</span>
+          <input type="date" min={localDate()} value={until} onChange={(e) => setUntil(e.target.value)} />
+        </label>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="button primary wide" type="submit">
+        Save price
+      </button>
+    </form>
+  );
+}

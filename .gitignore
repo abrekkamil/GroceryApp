@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dev-dist/
+dist-e2e/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+!.env.e2e
+*.local
+# Personal notes. The repository is public.
+BRIEF.md

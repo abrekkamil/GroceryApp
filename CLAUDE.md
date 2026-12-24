@@ -1,0 +1,191 @@
+# Shopping list app
+
+A phone web app: save recipes, plan the week, get one combined shopping list with
+prices at a chosen supermarket in the UK or Italy. The full specification is
+`BRIEF.md` (kept on the owner's computer, not in git). Read it before starting a stage.
+
+**Status (24 December 2026):** built so far: quantities and recipes (Stage 1), the modern
+look, "At home", typed prices, stores and comparison (parts of Stages 3 and 5, built early at
+the owner's request), recipe search with built-in dishes, receipts and spending, the quick and
+detailed lists with a choice of products, and now sharing (Stage 2). Waiting for the owner's
+approval of sharing. It was tested against the project's own SQL in a Postgres in memory, not yet
+against the real Supabase project. It is published from the repository `GroceryApp`.
+Receipts were tested only on imitation photos drawn for the purpose (`e2e/receipt.jpg` is one),
+never on a real one.
+
+**Agreed order from here**, chosen by the owner on 24 December 2026:
+
+1. Recipe search (built). 2. Receipts and spending (built).
+3. Quick list and detailed list, with products to choose from different stores (built).
+4. Sharing: logins, and several people changing one list (Stage 2 of the brief, built).
+5. Next, after approval: the owner's local stores, flyer links, loyalty cards, then online look-ups (Stage 4).
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Install | `npm install`, then `npx playwright install chromium webkit` |
+| Run while editing | `npm run dev` |
+| Unit tests (about 6 s) | `npm test` |
+| Type check | `npm run typecheck` |
+| Phone-size browser tests (about 2 min) | `npm run test:e2e` (builds a copy in `dist-e2e` first) |
+| Build | `npm run build` |
+| Try the built app | `npm run preview` |
+| Redraw icons after editing `public/icon.svg` | `node scripts/make-icons.mjs` |
+
+**Deploy:** push to `main`. `.github/workflows/deploy.yml` tests, builds and publishes
+`dist` to GitHub Pages. The repository's Settings, Pages, Source must be "GitHub Actions".
+The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
+
+**Setting up sharing**, done by the owner, never with a password or secret key in this project:
+
+1. Supabase, SQL Editor: paste `supabase/schema.sql` and run it. Do so again whenever it changes.
+2. Supabase, Authentication, Sign In / Providers, Email: without an email service of one's own,
+   Supabase sends confirmation emails only to the project's own team. So either turn "Confirm
+   email" off, or set up SMTP. Once everybody has an account, turn off new sign-ups.
+3. `.env.local` on this computer, and Settings, Secrets and variables, Actions, Variables on
+   GitHub: `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` (see `.env.example`). Without them the
+   app is built without sharing.
+
+## Rules for the whole project
+
+- One stage at a time, in the brief's order. Stop at the end of each, show the test
+  results and what to try on a phone, and wait for approval.
+- Write a stage's tests first, then the code.
+- Never put an API key in browser code or in git. The one exception is Supabase's publishable
+  key, which is made to be public: it is kept out of git but ends up in the built app.
+- Never invent a price. If a look-up fails, the item is unpriced.
+- Do not get round a site that blocks automated access.
+- British English in the interface, and no em dashes (a test checks this).
+
+## How it fits together
+
+- `src/domain/`: plain functions with no database or network. `parse.ts` reads a recipe
+  line, `match.ts` finds the ingredient, `units.ts` converts, `combine.ts` builds the
+  list, `status.ts` works out what is still to buy, `ingredients.ts` is the product list
+  (over 400, including household goods).
+  `pricing.ts` chooses a price and product (`PriceBook`), `compare.ts` compares stores,
+  `rows.ts` joins list, prices and home stock into what the screens show.
+  `choices.ts` lists what each store has for one item, and finds products by typing.
+- `src/domain/cookbook.ts` holds the built-in dishes, written for this app: ingredients only,
+  no method. `search.ts` ranks results for these and for the user's own recipes.
+- **Receipts:** `src/reader/` turns a photo into lines of text on the phone (`photo.ts` cleans and
+  straightens it, `read.ts` runs Tesseract). It is loaded only when needed. `src/domain/receipt.ts`
+  turns the lines into shop, date, total, items and prices, `review.ts` holds what the user is
+  checking and which prices may be saved, `src/data/receipts.ts` saves it, `spending.ts` adds up.
+- `src/data/names.ts` changes which names the app knows, then reads everything saved again.
+  It also runs once at start-up after an update that changed the product list.
+- `src/data/`: everything saved on the phone (IndexedDB through Dexie), and backups.
+  Tables follow section 5 of the brief. Ids are UUIDs and deletions are marked, so that
+  they can be shared.
+- **Sharing:** the phone's own database stays the one the screens use. `sync.ts` compares it with
+  what was sent before (table `sent`), sends the difference and fetches what is new, so no other
+  code has to report a change. `live.ts` decides when, `cloud.ts` is the only file that talks to
+  Supabase, `space.ts` and `household.ts` switch between the phone's own list and a shared one.
+  `supabase/schema.sql` holds the tables and access rules. All kinds of rows go in one table,
+  `entries`, as the phone keeps them.
+- **The two lists** are one list of the week's items plus the table `detailed`, which says which
+  items have moved on and the store chosen for each. `src/data/lists.ts` moves and picks.
+  `ListScreen` is the quick list, `DetailedScreen` the detailed one, `CompareScreen` opens from it.
+- `src/screens/`, `src/components/`: the interface. Routes use the `#` part of the address.
+- `src/domain/priceTest.ts` holds the 120 prices of the owner's test on 23 December 2026.
+  They follow the normal rules for online prices, so they stop being used on 6 January 2027.
+  Delete the file when Stage 4 brings real look-ups.
+- `tests/brief-*.test.ts` hold the brief's own tests. Do not loosen them.
+
+## Decisions to keep
+
+- **Never guess an ingredient.** If any word is left over that is not a known size or
+  preparation word, the line stays "not recognised" and the app only suggests a match.
+  Be careful adding to `DESCRIPTORS` in `match.ts`: "ground" would turn ground ginger
+  into fresh ginger.
+- **Never guess a size.** Cups, glasses and packs that differ between countries keep
+  their own line. Typical weights in `ingredients.ts` cover only pieces, spoons and tins.
+- Pieces are rounded up only when shown, after adding.
+- A pinch, a drizzle and "q.b." mean no quantity.
+- A line's `key` must not change when the plan changes, or ticks are lost.
+- **Prices:** whole pence or cents, never fractions. Every price has a source and a date,
+  and is never edited: a new one is added. The order is the user's own price, an online
+  price under 14 days old, the user's own price over 30 days old (marked "Check price"),
+  then no price. No national averages, because there is no real source for them yet.
+- The app picks the cheapest own-brand product that covers the amount. A brand is used only
+  when there is no own-brand price, or when the user chose it.
+- **Everything new starts on the quick list**, typed or from a recipe, and shows no price there.
+  Only the detailed list counts in the total and the comparison. If an item is already on the
+  detailed list, more of it joins it there, and the quick list says so.
+- A mark on the detailed list is kept by item, not by line `key`, so it covers every line of it.
+  It ends when the item is put away or has left the list.
+- An item on the detailed list is bought at the store chosen for it, or else the store at the top.
+- "2 butter" typed by hand means two packs, unless the thing is really counted, like eggs or
+  bananas. Recipe lines are never read that way.
+- Loose food without an amount shows its price per kg, and is not in the total.
+- Items without an amount are compared between stores only when the packs are the same size.
+  Otherwise one onion would look cheaper than a kilo of onions.
+- No store is called cheapest unless at least 70% of the list has a price at every store.
+- **Receipts are read on the phone**, with no key, server or cost, and the photo is never sent or
+  kept. The brief suggested Claude for this. It can be added if real receipts read badly, but
+  needs a server for the key and a monthly limit.
+- A receipt's prices are saved only if its items add up to the total, or the user says they
+  checked them. A doubtful number is marked, and settled only when one reading fits the total.
+- A receipt cannot be saved without its total. The sum of the items may be missing a line.
+- A price is ticked for the user only when the product is certain and its size or weight is known.
+  Brands and shortened names are only suggested. What the user answers is kept in `receiptNames`,
+  apart from the names used for recipes.
+- Prices from a receipt carry its date and `receiptId`. Deleting the receipt stops them counting.
+- Pounds and euros are never added together.
+- Carrefour is a store marked `extra`: compared only once it is turned on or a receipt is saved.
+- **At home:** a tick records whole packs. "Put away" moves ticked items home, "Cooked" takes
+  a meal's ingredients out, and undo puts back exactly what was taken.
+- Food at home goes to the earlier weeks first, so two weeks never count the same food.
+- "Need it" and "Buy anyway" win over what is at home, for that week only.
+- Weeks run Monday to Sunday. Dates are plain `YYYY-MM-DD` text.
+
+- **A shared list has its own database on the phone** (`shopping-list-<household id>`). Joining
+  never mixes with or replaces what was there, and leaving brings it back. A page keeps to the
+  list it opened (`openedSpace`), so that two tabs never send one household's data to another.
+- Between two changes to the same thing the later `updatedAt` wins. A change is always later than
+  the one it replaces, even on a phone with a slow clock (see the hook in `db.ts`). What to fetch
+  is decided by the server's own counter `seq`, never by a clock.
+- Everybody in a household can change everything in it. Only the owner invites and removes. A code
+  works once, for a week, and only its fingerprint is stored.
+- Country, stores and cards are each phone's own, not shared. Recipe lines are not sent: each
+  phone reads them from the recipe's text.
+- What arrives from the server is checked like a backup file (`isValid`), because another phone
+  wrote it.
+- Signing out takes the shared list off the phone, after sending what is waiting.
+- There is no "forgot password", because it needs an email service. The owner can remove the old
+  account from the list and invite the new one.
+
+- **Built-in dishes** become an ordinary recipe of the user's own when first used (`ideaId`
+  says which dish it was). Later changes to `cookbook.ts` never alter a saved recipe.
+- Dish lines are in English, use only known products and always have an amount, except for
+  cupboard items (tests check this). Salt and pepper are left out unless the dish is about them.
+- Do not copy recipes from other sites or apps into `cookbook.ts`.
+- A meal without a `slot` was planned before lunches existed and counts as dinner.
+- "Orzo" alone stays unknown: it is barley in Italian and a pasta shape in English.
+
+## Things to know
+
+- Adding a table means a new `version()` in `src/data/db.ts`, a check in `src/data/backup.ts`,
+  or it is left out of backups, and a line in `KEYS` in `src/data/sync.ts`, or it is not shared.
+  Its rows need `updatedAt`, and must be marked as deleted, never removed.
+- `tests/server.ts` runs `supabase/schema.sql` in a real Postgres in memory (PGlite), as Supabase
+  would. `e2e/cloud.ts` answers the browser tests with it. No test reaches the real project.
+- Browser tests fix the date at 24 December 2026, because prices expire.
+- GitHub Pages puts every project of one account on one web address, and browser storage
+  is shared across it. Lessico Drill lives there too. Keep the names `shopping-list`
+  (database and cache) unique, and never delete caches that are not ours.
+- Sharing has its own Supabase project, not the one Lessico uses. Every table has row level
+  security: a new one needs it too, with a test in `tests/access.test.ts`.
+- The reader's files (about 9 MB) are left out of the install and kept from first use by the
+  `receipt-reader` cache in `vite.config.ts`. Its language files must keep their own names.
+- `createWorker` never settles when it fails to start, so `read.ts` relies on its `errorHandler`.
+- Nothing on the quick list may load late above "Add an item": it moves the Add button away
+  from the finger.
+- Vite allows one preview server at a time, so stop `npm run preview` before the browser tests
+  if it is on another port.
+- Only 21 of the 413 products have a price (checked on 24 December 2026): 20 at the UK stores and
+  20 in Italy, of which 6 at all three Italian stores. That covers about a third of the lines in the
+  built-in dishes. Everything else is unpriced until the user types a price or saves a receipt.
+- Playwright cannot test offline use in WebKit. Check that on a real iPhone.
+- On an iPhone, Safari and the installed app keep separate data.

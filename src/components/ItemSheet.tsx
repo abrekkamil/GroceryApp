@@ -1,0 +1,182 @@
+import { useState, type FormEvent } from 'react';
+import { haveAtHome } from '../data/home';
+import { moveToDetailed, moveToQuick, pick } from '../data/lists';
+import { chooseProduct } from '../data/prices';
+import { changeManualItem, removeManualItem, setStatus } from '../data/store';
+import type { Source } from '../domain/combine';
+import { formatAmount, formatQuantity } from '../domain/format';
+import type { Row } from '../domain/rows';
+import { storeById } from '../domain/stores';
+import type { Country } from '../domain/types';
+import { dayName } from '../domain/week';
+import type { ShownList } from '../screens/useWeekList';
+import { Icon } from './Icon';
+import { namesFor } from './controls';
+import { ProductChoices } from './ProductChoices';
+import { Sheet } from './Sheet';
+import { Tile } from './Tile';
+
+export interface OpenItem {
+  key: string;
+  itemKey: string;
+  /** Open straight at the price. */
+  price: boolean;
+}
+
+export const openItem = (row: Row, price = false): OpenItem => ({ key: row.line.key, itemKey: row.itemKey, price });
+
+/** Everything about one item, on either list. */
+export function ItemSheet(props: {
+  open: OpenItem;
+  list: ShownList;
+  week: string;
+  country: Country;
+  close: () => void;
+}) {
+  const { open, list, week, country, close } = props;
+  // "Bananas" becomes another line once it has an amount, but it is still the same item.
+  const row = list.rows.find((r) => r.line.key === open.key) ?? list.rows.find((r) => r.itemKey === open.itemKey);
+  if (!row) return null;
+
+  const { line, itemKey, need, storeId, detailed } = row;
+  const [name, second] = namesFor(line.nameEn, line.nameIt, country);
+  const amount = formatAmount(line);
+  const choice = list.prices.choiceFor(storeId, itemKey);
+
+  return (
+    <Sheet
+      close={close}
+      title={
+        <span className="sheet-title">
+          <Tile id={line.ingredientId} aisle={line.aisle} />
+          <span>
+            {name}
+            <small>
+              {second && `${second}. `}
+              {amount ? `You need ${amount}` : 'No amount given'}
+              {row.atHome > 0 && line.unit && `, and have ${formatQuantity(row.atHome, line.unit)}`}
+            </small>
+          </span>
+        </span>
+      }
+    >
+      <section aria-labelledby="where">
+        <h3 id="where">{detailed ? 'Where to buy' : 'Choose a product'}</h3>
+        {!detailed && <p className="hint">Choosing one moves it to your detailed list.</p>}
+        <ProductChoices
+          name={line.nameEn}
+          need={need}
+          storeIds={list.storeIds}
+          country={country}
+          prices={list.prices}
+          ingredient={list.ingredients.byId.get(line.ingredientId ?? '')}
+          current={detailed ? { storeId, productId: row.quote?.product.id ?? choice ?? null } : null}
+          choose={(id, productId) => {
+            void pick(week, itemKey, id, productId);
+            if (!detailed) close();
+          }}
+          edit={{ start: open.price ? storeId : null, saved: () => open.price && close() }}
+        />
+        {detailed && choice && list.prices.offers(storeId, need).length > 1 && (
+          <button
+            className="button small"
+            type="button"
+            onClick={() => void chooseProduct(storeId, itemKey, null)}
+          >
+            Use the cheapest own brand at {storeById.get(storeId)!.name}
+          </button>
+        )}
+      </section>
+
+      <section aria-labelledby="used">
+        <h3 id="used">Used in</h3>
+        {!amount && <p className="hint">Say how much you need, such as 1 kg, to see what it costs.</p>}
+        <ul className="sources">
+          {line.sources.map((s, n) => (
+            <UsedIn key={s.manualId ?? n} source={s} removed={() => line.sources.length === 1 && close()} />
+          ))}
+        </ul>
+      </section>
+
+      <div className="stack">
+        <button
+          className={detailed ? 'button wide' : 'button primary wide'}
+          type="button"
+          onClick={() => {
+            void (detailed ? moveToQuick(week, [itemKey]) : moveToDetailed(week, [itemKey]));
+            close();
+          }}
+        >
+          {detailed ? 'Back to the quick list' : 'Move without choosing'}
+        </button>
+        {row.status.state === 'to-buy' && (
+          <button
+            className="button wide"
+            type="button"
+            onClick={async () => {
+              await haveAtHome({ ...line, name: line.nameEn });
+              await setStatus(week, line.key, 'none', null);
+              close();
+            }}
+          >
+            <Icon name="home" /> I have this at home
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** A recipe that needs the item, or something typed by hand, which can be changed here. */
+function UsedIn({ source: s, removed }: { source: Source; removed: () => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    await changeManualItem(s.manualId!, text!);
+    setText(null);
+  };
+  if (text !== null) {
+    return (
+      <li>
+        <form className="add" onSubmit={save}>
+          <input
+            autoFocus
+            aria-label="Item and amount"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            autoComplete="off"
+            enterKeyHint="done"
+          />
+          <button className="button primary" type="submit" disabled={!text.trim()}>
+            Save
+          </button>
+        </form>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <span>
+        {s.kind === 'hand' ? `Added by hand: ${s.name}` : `${s.name}, ${dayName(s.date!)}`}
+        <small>{s.amount !== null && s.unit ? formatQuantity(s.amount, s.unit) : 'No amount'}</small>
+      </span>
+      {s.manualId && (
+        <span className="row-choices">
+          <button className="button small" type="button" onClick={() => setText(s.name)}>
+            Change
+          </button>
+          <button
+            className="button small"
+            type="button"
+            onClick={() => {
+              void removeManualItem(s.manualId!);
+              removed();
+            }}
+          >
+            Remove
+          </button>
+        </span>
+      )}
+    </li>
+  );
+}
