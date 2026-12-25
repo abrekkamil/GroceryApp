@@ -518,7 +518,7 @@ const inItaly = async (page: Page) => {
 test('a receipt gives prices to the list and shows what was spent', async ({ page }) => {
   await inItaly(page);
   await pasteReceipt(page, RECEIPT);
-  await expect(page.getByLabel('Shop', { exact: true })).toHaveValue('coop');
+  await expect(page.getByLabel('Shop', { exact: true })).toHaveValue('unicoop-firenze');
   await expect(page.getByLabel('Total paid')).toHaveValue('4.52');
   await expect(page.getByText('The items add up to the total.')).toBeVisible();
   // A brand is only suggested, so one tap is needed.
@@ -532,7 +532,7 @@ test('a receipt gives prices to the list and shows what was spent', async ({ pag
 
   await quickAdd(page, '2 kg banane');
   await moveAll(page);
-  await page.getByLabel('Store').selectOption('coop');
+  await page.getByLabel('Store').selectOption('unicoop-firenze');
   await expect(page.getByRole('button', { name: 'Price of Banana: €3.00' })).toBeVisible();
 });
 
@@ -570,7 +570,7 @@ test('a receipt can be deleted, and the same one is noticed', async ({ page }) =
   await page.getByRole('button', { name: 'Start again' }).click();
 
   await page.goto('./#/spending');
-  await page.getByRole('button', { name: /^Coop/ }).click();
+  await page.getByRole('button', { name: /^Unicoop Firenze/ }).click();
   await page.getByRole('button', { name: 'Delete receipt' }).click();
   await expect(page.getByText('No receipts yet')).toBeVisible();
 });
@@ -584,7 +584,7 @@ test('reads a photo on the phone, without sending it anywhere', async ({ page })
   await page.goto('./#/spending/new');
   await page.getByLabel('Take or choose a photo').setInputFiles('e2e/receipt.jpg');
   await expect(page.getByLabel('Total paid')).toHaveValue('25.21', { timeout: 15_000 });
-  await expect(page.getByLabel('Shop', { exact: true })).toHaveValue('coop');
+  await expect(page.getByLabel('Shop', { exact: true })).toHaveValue('unicoop-firenze');
   await expect(page.getByText('The items add up to the total.')).toBeVisible();
   await page.getByRole('button', { name: 'Change BANANE' }).click();
   await expect(page.getByRole('img', { name: 'This line in the photo' })).toBeVisible();
@@ -823,4 +823,53 @@ test('says which Coop its prices are from', async ({ page }) => {
   await page.getByRole('button', { name: 'Details of Spaghetti' }).click();
   const coop = page.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Coop' });
   await expect(coop).toContainText('Found online 23 Dec at Unicoop Etruria');
+});
+
+test('the shops nearby can be chosen, and one without prices does not stop the comparison', async ({ page }) => {
+  await inItaly(page);
+  // From the list itself, so nobody has to know where the settings are.
+  await page.getByLabel('Store').selectOption('Choose your stores');
+  const stores = page.getByRole('region', { name: 'Your stores' });
+  await expect(stores).toBeInViewport();
+  const line = (name: string) => stores.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name, exact: true }) });
+  await expect(line('Unicoop Firenze')).toContainText(/\d\d products have a price/);
+  await expect(line('Carrefour Express')).toContainText('No prices yet');
+  // Tapped quickly, before the one before is saved.
+  const names = ['Unicoop Firenze', 'Carrefour Express', 'Eurospin'];
+  for (const name of names) await stores.getByRole('checkbox', { name, exact: true }).click();
+  for (const name of names) {
+    await expect(stores.getByRole('checkbox', { name, exact: true })).toBeChecked({ checked: name !== 'Eurospin' });
+  }
+  await fits(page, 'the stores');
+
+  await quickAdd(page, '1 l milk', '125 g mozzarella', 'water');
+  await moveAll(page);
+  await page.getByLabel('Store').selectOption('Unicoop Firenze');
+  await expect(page.getByRole('button', { name: 'Price of Latte parzialmente scremato: €0.97' })).toBeVisible();
+  await expect(total(page)).toContainText('€2.24');
+
+  await page.getByRole('link', { name: /items can be compared/ }).click();
+  await expect(page.getByText('Totals for the 2 of 3 items')).toBeVisible();
+  const express = page.getByRole('listitem').filter({ hasText: 'Buy everything at Carrefour Express' });
+  await expect(express).toContainText('Left out, because nothing on your list has a price here yet');
+  await express.getByRole('button').click();
+  await page.goto('./#/detailed');
+  await expect(total(page)).toContainText('€0.00');
+});
+
+test('water has a price at Unicoop Firenze', async ({ page }) => {
+  await inItaly(page);
+  await page.goto('./#/settings');
+  await page.getByRole('checkbox', { name: 'Unicoop Firenze', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Unicoop Firenze', exact: true })).toBeChecked();
+  await quickAdd(page, 'water');
+  await page.getByRole('button', { name: 'Details of Acqua' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Sparkling', exact: true }).click();
+  // Still water was offered too, until the kind was chosen.
+  await expect(sheet.getByText(/^Still water, 1.5 l/)).toHaveCount(0);
+  const firenze = sheet.getByRole('listitem').filter({ hasText: 'Unicoop Firenze' });
+  await expect(firenze).toContainText('Sparkling water, 1.5 l bottle');
+  await expect(firenze).toContainText('Found online 24 Dec');
+  await expect(firenze).toContainText('€0.30');
 });

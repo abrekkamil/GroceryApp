@@ -67,6 +67,7 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
               {comparison.stores.map((s) => {
                 const store = storeById.get(s.storeId)!;
                 const current = list.shopping.every((r) => r.storeId === s.storeId);
+                const out = comparison.unpriced.includes(s.storeId);
                 return (
                   <li key={s.storeId} className={current ? 'card current' : 'card'}>
                     <div className="compare-head">
@@ -75,9 +76,11 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
                       </span>
                       <span className="name">{store.name}</span>
                       {comparison.cheapest.includes(s.storeId) && <span className="badge">Cheapest</span>}
-                      <strong>{comparison.shared > 0 ? formatMoney(s.cost, country) : 'No total'}</strong>
+                      <strong>{comparison.shared > 0 && !out ? formatMoney(s.cost, country) : 'No total'}</strong>
                     </div>
-                    {s.missing.length > 0 ? (
+                    {out ? (
+                      <p className="from">Left out, because nothing on your list has a price here yet</p>
+                    ) : s.missing.length > 0 ? (
                       <details>
                         <summary>
                           {s.missing.length} {s.missing.length === 1 ? 'item has' : 'items have'} no price here
@@ -102,6 +105,9 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
                 );
               })}
             </ul>
+            <a className="button small" href="#/settings/stores">
+              Choose your stores
+            </a>
           </section>
 
           <section className="group">
@@ -135,9 +141,9 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
           </section>
 
           <p className="hint">
-            Online prices come from a test on 23 December 2026 and are used for 14 days. They were not
-            checked on a shelf. Coop prices are from Unicoop Etruria, and Eurospin prices from its
-            national flyer.
+            Online prices were found on 23 and 24 December 2026 and are used for 14 days. They were not
+            checked on a shelf. Coop prices are from Unicoop Etruria, Unicoop Firenze prices from its own
+            online shop, and Eurospin prices from its national flyer.
           </p>
         </>
       )}

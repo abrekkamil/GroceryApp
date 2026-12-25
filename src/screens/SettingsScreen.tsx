@@ -1,21 +1,32 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState, type ChangeEvent } from 'react';
+import { useCallback, useState, type ChangeEvent } from 'react';
 import { isAppleMobile, isInstalled, Segmented } from '../components/controls';
 import { exportBackup, importBackup } from '../data/backup';
 import { db, openedSpace as space } from '../data/db';
 import { removeIngredient, removeIngredientName } from '../data/names';
+import { loadPrices } from '../data/prices';
 import {
   activeStores,
   loadIngredients,
   saveSetting,
+  turnCard,
+  turnStore,
   type Settings,
 } from '../data/store';
 import { Icon } from '../components/Icon';
 import { storesIn } from '../domain/stores';
 import { localDate, shortDate } from '../domain/week';
 
-export function SettingsScreen({ settings }: { settings: Settings }) {
+export function SettingsScreen({ settings, part }: { settings: Settings; part?: string | undefined }) {
   const [message, setMessage] = useState('');
+  const prices = useLiveQuery(() => loadPrices());
+  // Opened from the store picker, it starts at the stores.
+  const toStores = useCallback(
+    (section: HTMLElement | null) => {
+      if (part === 'stores') section?.scrollIntoView();
+    },
+    [part],
+  );
   const own = useLiveQuery(async () => ({
     names: (await db.ingredientNames.toArray()).filter((n) => !n.deletedAt),
     added: (await db.ingredients.toArray()).filter((i) => !i.deletedAt),
@@ -64,6 +75,13 @@ export function SettingsScreen({ settings }: { settings: Settings }) {
   };
 
   const inUse = activeStores(settings).all;
+  const pricesAt = (id: string, onlineFrom?: string) => {
+    // The line keeps its place while the prices load.
+    if (!prices) return '\u00a0';
+    const n = prices.pricedAt(id);
+    if (n === 0) return 'No prices yet. Type them, or save a receipt.';
+    return `${n} ${n === 1 ? 'product has' : 'products have'} a price${onlineFrom ? `, online ones from ${onlineFrom}` : ''}`;
+  };
   const names = own?.names.filter((n) => own.byId.has(n.ingredientId)) ?? [];
 
   return (
@@ -98,8 +116,9 @@ export function SettingsScreen({ settings }: { settings: Settings }) {
         <p className="hint">In Italy, the list shows the Italian name first and the English one below it.</p>
       </section>
 
-      <section className="card panel">
-        <h2>Stores to compare</h2>
+      <section className="card panel" ref={toStores} aria-labelledby="your-stores">
+        <h2 id="your-stores">Your stores</h2>
+        <p className="hint">Turn on the ones you use. Only these are shown and compared.</p>
         <ul className="store-settings">
           {storesIn(settings.country).map((s) => {
             const on = inUse.includes(s.id);
@@ -108,30 +127,23 @@ export function SettingsScreen({ settings }: { settings: Settings }) {
                 <label className="check">
                   <input
                     type="checkbox"
+                    aria-label={s.name}
+                    aria-describedby={`prices-${s.id}`}
                     checked={on}
                     disabled={on && inUse.length === 1}
-                    onChange={() =>
-                      void saveSetting('stores', {
-                        ...settings.stores,
-                        [settings.country]: storesIn(settings.country)
-                          .map((x) => x.id)
-                          .filter((id) => (id === s.id ? !on : inUse.includes(id))),
-                      })
-                    }
+                    onChange={() => void turnStore(settings.country, s.id, !on)}
                   />
-                  {s.name}
+                  <span>
+                    {s.name}
+                    <small id={`prices-${s.id}`}>{pricesAt(s.id, s.onlineFrom)}</small>
+                  </span>
                 </label>
                 {on && s.card && (
                   <label className="check">
                     <input
                       type="checkbox"
                       checked={settings.cards.includes(s.id)}
-                      onChange={(e) =>
-                        void saveSetting('cards', [
-                          ...settings.cards.filter((id) => id !== s.id),
-                          ...(e.target.checked ? [s.id] : []),
-                        ])
-                      }
+                      onChange={(e) => void turnCard(s.id, e.target.checked)}
                     />
                     I have a {s.card}
                   </label>

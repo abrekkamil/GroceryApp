@@ -128,6 +128,14 @@ export class PriceBook {
     });
   }
 
+  /** How many things have a price at the store today. */
+  pricedAt(storeId: string): number {
+    return [...this.products].filter(
+      ([key, products]) =>
+        key.startsWith(`${storeId}|`) && products.some((p) => TIERS.some((tier) => this.priceNow(p, tier) !== null)),
+    ).length;
+  }
+
   choiceFor(storeId: string, itemKey: string): string | undefined {
     return this.choices.get(`${storeId}|${itemKey}`);
   }

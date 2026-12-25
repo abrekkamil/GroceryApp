@@ -57,6 +57,7 @@ export function ProductChoices(props: {
       store={storeById.get(storeId)!}
       country={country}
       itemKey={one?.itemKey ?? need.itemKey}
+      productId={one?.id}
       name={ingredientById.get(one?.itemKey ?? '')?.en ?? name}
       unit={unit}
       gPerPiece={gPerPiece}

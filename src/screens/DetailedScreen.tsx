@@ -20,6 +20,9 @@ interface Props {
   settings: Settings;
 }
 
+/** Not a store, but the way to the list of them. */
+const MORE = 'more';
+
 const costOf = (row: Row) => row.costs[row.storeId] ?? null;
 
 /** The detailed list: which product, from which store, at what price. */
@@ -69,7 +72,10 @@ export function DetailedScreen({ week, setWeek, settings }: Props) {
             <span className="visually-hidden">Store</span>
             <select
               value={list?.storeId ?? ''}
-              onChange={(e) => void saveSetting('store', { ...settings.store, [country]: e.target.value })}
+              onChange={(e) => {
+                if (e.target.value === MORE) location.hash = '#/settings/stores';
+                else void saveSetting('store', { ...settings.store, [country]: e.target.value });
+              }}
             >
               {storesIn(country)
                 .filter((s) => list?.storeIds.includes(s.id))
@@ -78,6 +84,7 @@ export function DetailedScreen({ week, setWeek, settings }: Props) {
                     {s.name}
                   </option>
                 ))}
+              <option value={MORE}>Choose your stores</option>
             </select>
           </label>
           <label className="pill-select">

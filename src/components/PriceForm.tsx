@@ -11,6 +11,8 @@ interface Props {
   store: Store;
   country: Country;
   itemKey: string;
+  /** The product whose price is being changed, if there is one. */
+  productId?: string | undefined;
   name: string;
   unit: Unit;
   /** What one weighs, so that a pack of apples can be typed as 6 pieces. */
@@ -23,7 +25,7 @@ interface Props {
 const BIG: Partial<Record<Unit, Unit>> = { g: 'kg', ml: 'l' };
 
 /** Made for one hand in a shop: type the price, tap Save. The rest is filled in or optional. */
-export function PriceForm({ store, country, itemKey, name, unit, gPerPiece, start, saved }: Props) {
+export function PriceForm({ store, country, itemKey, productId, name, unit, gPerPiece, start, saved }: Props) {
   const big = BIG[unit];
   const units: Unit[] = [unit, ...(big ? [big] : []), ...(unit === 'g' && gPerPiece ? (['piece'] as const) : [])];
   const inBig = Boolean(big && start.packUnit !== 'piece' && start.packSize && start.packSize >= 1000);
@@ -52,6 +54,7 @@ export function PriceForm({ store, country, itemKey, name, unit, gPerPiece, star
         : `, ${packUnit === 'piece' ? packSize : formatQuantity(packSize, unit)}`;
     await setPrice({
       storeId: store.id,
+      productId,
       itemKey,
       name: `${name}${pack}`,
       pence,

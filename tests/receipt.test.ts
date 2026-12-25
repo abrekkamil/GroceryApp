@@ -59,7 +59,7 @@ RESTO                              15,38
 describe('reading a receipt', () => {
   it('finds the shop, the day, the total and every item', () => {
     const r = read(COOP);
-    expect(r).toMatchObject({ storeId: 'coop', country: 'IT', date: '2026-12-24', total: 1695 });
+    expect(r).toMatchObject({ storeId: 'unicoop-firenze', country: 'IT', date: '2026-12-24', total: 1695 });
     expect(short(r.items)).toEqual([
       ['LATTE INTERO COOP 1L', 145], ['BANANE', 124], ['PASSATA MUTTI 700G', 318], ['UOVA FRESCHE X6', 199],
       ['PARMIGIANO REGG. 300G', 690], ['CARTA IGIENICA X8', 349], ['SHOPPER BIO', 10],
@@ -124,10 +124,10 @@ describe('reading a receipt', () => {
   });
 
   it('names a shop that has no prices in the app, and leaves an unknown one empty', () => {
-    expect(read('LIDL ITALIA SRL\nPANE   1,30\nTOTALE   1,30')).toMatchObject({ storeId: null, shop: 'Lidl' });
+    expect(read("SAINSBURY'S\nBREAD   1.30\nTOTAL   1.30")).toMatchObject({ storeId: null, shop: "Sainsbury's" });
     expect(read('ALIMENTARI DA GINO\nPANE   1,30\nTOTALE   1,30')).toMatchObject({ storeId: null, shop: '' });
     // Own-brand names on the items do not decide the shop.
-    expect(read('CARREFOUR EXPRESS\nLATTE COOP   1,30\nTOTALE   1,30').storeId).toBe('carrefour');
+    expect(read('CARREFOUR EXPRESS\nLATTE COOP   1,30\nTOTALE   1,30').storeId).toBe('carrefour-express');
   });
 
   it('does not use a day that has not come yet, or one from long ago', () => {

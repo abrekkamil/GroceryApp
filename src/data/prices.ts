@@ -1,9 +1,16 @@
 import { PriceBook, type PriceType, type Quote } from '../domain/pricing';
 import { PRICE_TEST } from '../domain/priceTest';
 import type { Unit } from '../domain/types';
+import { UNICOOP_FIRENZE } from '../domain/unicoopFirenze';
 import { localDate } from '../domain/week';
 import { db, newId } from './db';
 import { loadSettings } from './store';
+
+/** What was found online, and is part of the app until it looks prices up itself. */
+const ONLINE = {
+  products: [...PRICE_TEST.products, ...UNICOOP_FIRENZE.products],
+  prices: [...PRICE_TEST.prices, ...UNICOOP_FIRENZE.prices],
+};
 
 /** Prices the user typed plus those found online, ready to ask for a cost. */
 export async function loadPrices(today: string = localDate()): Promise<PriceBook> {
@@ -16,8 +23,8 @@ export async function loadPrices(today: string = localDate()): Promise<PriceBook
   ]);
   const removed = new Set(receipts.filter((r) => r.deletedAt).map((r) => r.id));
   return new PriceBook({
-    products: [...PRICE_TEST.products, ...products],
-    prices: [...PRICE_TEST.prices, ...prices.filter((p) => !p.receiptId || !removed.has(p.receiptId))],
+    products: [...ONLINE.products, ...products],
+    prices: [...ONLINE.prices, ...prices.filter((p) => !p.receiptId || !removed.has(p.receiptId))],
     choices: choices.flatMap((c) => (c.productId ? [{ ...c, productId: c.productId }] : [])),
     cards,
     today,
@@ -26,6 +33,8 @@ export async function loadPrices(today: string = localDate()): Promise<PriceBook
 
 export interface PriceInput {
   storeId: string;
+  /** The product whose price is being changed. Two can have the same size, like fresh and UHT milk. */
+  productId?: string | undefined;
   itemKey: string;
   name: string;
   pence: number;
@@ -40,13 +49,13 @@ export interface PriceInput {
 
 /** Saves a price the user typed. Earlier prices are kept as history. */
 export async function setPrice(input: PriceInput, today: string = localDate()): Promise<void> {
-  const { pence, type, validTo, ...details } = input;
+  const { pence, type, validTo, productId: changed, ...details } = input;
   await db.transaction('rw', db.products, db.prices, async () => {
     const mine = await db.products
       .where('[storeId+itemKey]')
       .equals([input.storeId, input.itemKey])
       .toArray();
-    const same = [...mine, ...PRICE_TEST.products].find(
+    const alike = [...mine, ...ONLINE.products].filter(
       (p) =>
         !p.deletedAt &&
         p.storeId === input.storeId &&
@@ -55,6 +64,7 @@ export async function setPrice(input: PriceInput, today: string = localDate()): 
         p.packUnit === input.packUnit &&
         p.loose === input.loose,
     );
+    const same = alike.find((p) => p.id === changed) ?? alike[0];
     const productId = same?.id ?? newId();
     if (!same) {
       await db.products.add({ ...details, id: productId, ownBrand: true, updatedAt: Date.now(), deletedAt: null });

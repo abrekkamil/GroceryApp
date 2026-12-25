@@ -57,7 +57,7 @@ describe('approving prices', () => {
   });
 
   it('saves none from a shop the app does not know', () => {
-    expect(count(review('LIDL\nPASSATA 700G     1,59\nTOTALE     1,59'))).toBe(0);
+    expect(count(review('ALIMENTARI ROSSI\nPASSATA 700G     1,59\nTOTALE     1,59'))).toBe(0);
   });
 
   it('can add a line the reader missed, and drop one that is not an item', () => {

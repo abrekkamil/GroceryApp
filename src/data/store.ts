@@ -14,7 +14,7 @@ import type {
   Slot,
   StatusState,
 } from '../domain/types';
-import { firstStores, storeById } from '../domain/stores';
+import { firstStores, storeById, storesIn } from '../domain/stores';
 import { isOff } from '../domain/status';
 import { addDays, localDate, weekStart } from '../domain/week';
 import { db, newId } from './db';
@@ -299,6 +299,24 @@ export async function loadSettings(): Promise<Settings> {
 
 export async function saveSetting<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> {
   await db.settings.put({ key, value });
+}
+
+/** Starts from what is saved, not from what is on screen, so quick taps never undo each other. */
+export async function turnStore(country: Country, id: string, on: boolean): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const settings = await loadSettings();
+    const { all } = activeStores({ ...settings, country });
+    const next = storesIn(country).map((s) => s.id).filter((x) => (x === id ? on : all.includes(x)));
+    if (next.length > 0) await saveSetting('stores', { ...settings.stores, [country]: next });
+  });
+}
+
+/** Whether the user has the store's loyalty card. */
+export async function turnCard(id: string, on: boolean): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const cards = (await loadSettings()).cards.filter((x) => x !== id);
+    await saveSetting('cards', on ? [...cards, id] : cards);
+  });
 }
 
 /** The stores in use now. The chosen store is always one of them. */

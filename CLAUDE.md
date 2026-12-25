@@ -8,8 +8,8 @@ prices at a chosen supermarket in the UK or Italy. The full specification is
 look, "At home", typed prices, stores and comparison (parts of Stages 3 and 5, built early at
 the owner's request), recipe search with built-in dishes, receipts and spending, the quick and
 detailed lists with a choice of products, and sharing (Stage 2), which is live from the repository
-`GroceryApp` and in use by the owner. Added after that, waiting for the owner's approval: several
-lists in one account, kinds of one thing (Gala or Pink Lady apples), and swiping items.
+`GroceryApp` and in use by the owner, several lists in one account, kinds of one thing (Gala or
+Pink Lady apples), swiping items, and more Italian stores with prices for Unicoop Firenze.
 Receipts were tested only on imitation photos drawn for the purpose (`e2e/receipt.jpg` is one),
 never on a real one.
 
@@ -19,8 +19,8 @@ never on a real one.
 3. Quick list and detailed list, with products to choose from different stores (built).
 4. Sharing: logins, and several people changing one list (Stage 2 of the brief, built).
    Several lists in one account, kinds of one thing, and swiping items (built).
-5. Next, after approval: the owner's local stores, flyer links, loyalty cards, then online look-ups
-   (Stage 4). The owner was asked whether look-ups should come first.
+5. More Italian stores (live). Next, after approval: keeping online prices fresh (Stage 4), flyer
+   links, loyalty cards.
 
 ## Commands
 
@@ -97,8 +97,10 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
 - `src/screens/`, `src/components/`: the interface. Routes use the `#` part of the address.
 - `src/domain/priceTest.ts` holds the 120 prices of the owner's test on 23 December 2026, and
   15 of apples found by web search a day later. They follow the normal rules for online prices,
-  so they stop being used on 6 and 7 January 2027. Nothing in the app fetches a price yet.
-  Delete the file when Stage 4 brings real look-ups.
+  so they stop being used on 6 and 7 January 2027. `unicoopFirenze.ts` holds 108 prices of 85
+  products read on that shop's own pages on 24 December 2026, which stop on 7 January 2027. Each row
+  has the shop's product number. Nothing in the app fetches a price yet.
+  Delete both files when Stage 4 brings real look-ups.
 - `tests/brief-*.test.ts` hold the brief's own tests. Do not loosen them.
 
 ## Decisions to keep
@@ -150,7 +152,15 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
 - Pounds and euros are never added together.
 - "Coop" is several separate co-operatives with their own prices. The online ones here are from
   Unicoop Etruria, and the app says so next to each (`onlineFrom` in `stores.ts`).
-- Carrefour is a store marked `extra`: compared only once it is turned on or a receipt is saved.
+- Unicoop Firenze and Carrefour Express are stores of their own, because their prices differ from
+  other Coops and big Carrefours. `receipt` in `stores.ts` says how they are named on a receipt.
+  Carrefour's Italian shops are being renamed GS by a new owner, until 2028. Then rename them here,
+  but keep the ids, which prices and receipts refer to.
+- Stores marked `extra` are compared only once they are turned on or a receipt is saved.
+- A store with no price for anything on the list is left out of the comparison, and the screen says
+  so. Otherwise turning on a store without prices would stop every comparison.
+- Settings that hold a list (stores, cards) are changed with `turnStore` and `turnCard`, which start
+  from what is saved. Starting from what is on screen lost quick taps.
 - **At home:** a tick records whole packs. "Put away" moves ticked items home, "Cooked" takes
   a meal's ingredients out, and undo puts back exactly what was taken.
 - Food at home goes to the earlier weeks first, so two weeks never count the same food.
@@ -209,13 +219,19 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   from the finger.
 - Vite allows one preview server at a time, so stop `npm run preview` before the browser tests
   if it is on another port.
-- Only 21 of the 413 plain products and 5 kinds of apple have a price (checked on 24 December
-  2026): 20 at the UK stores and 20 in Italy, of which 6 at all three Italian stores. That covers about a third of the lines in the
-  built-in dishes. Everything else is unpriced until the user types a price or saves a receipt.
+- Few products have a price (24 December 2026): 20 at the UK stores, up to 20 at Coop, Conad and
+  Eurospin, and 85 at Unicoop Firenze. Everything else, and every other store, is unpriced until the
+  user types a price or saves a receipt.
 - **Reading store pages** (checked on 24 December 2026, before Stage 4): Tesco and Asda refuse
   automated visits (403), so leave their pages alone. Aldi's pages open, but its terms forbid
   automated collection without written consent. Morrisons' pages open, `robots.txt` allows them,
   and its terms of sale say nothing about it; its website terms were not found. Web search with
   `allowed_domains`, as in the brief, needs no visit to a store's site.
+  Carrefour Italy refuses automated visits (403), so leave its pages alone. Unicoop Firenze's
+  `prenotalaspesa.coopfirenze.it` opens without a login, `robots.txt` allows category and product
+  pages but not search, filters or "Carica altri", and its terms of sale say nothing about automated
+  reading (the last two thirds were only seen in summary). A category page shows 12 products.
+  Prices in web search results for that shop were old and disagreed (sugar from 0.95 to 1.45, when
+  the page said 1.19), so read the page itself.
 - Playwright cannot test offline use in WebKit. Check that on a real iPhone.
 - On an iPhone, Safari and the installed app keep separate data.

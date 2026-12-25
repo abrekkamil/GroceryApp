@@ -70,7 +70,7 @@ export function App() {
         {tab === 'spending' && !id && <SpendingScreen country={settings.country} />}
         {tab === 'spending' && id && <ReceiptScreen country={settings.country} />}
         {(tab === 'sharing' || tab === 'join') && <SharingScreen code={tab === 'join' ? id : undefined} />}
-        {tab === 'settings' && <SettingsScreen settings={settings} />}
+        {tab === 'settings' && <SettingsScreen settings={settings} part={id} />}
       </main>
 
       {needRefresh && (

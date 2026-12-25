@@ -181,10 +181,6 @@ function sizeIn(name: string): { pack: ReceiptItem['pack']; rest: string } {
 
 /** Shops that are only recorded as spending. */
 const OTHER_SHOPS: [RegExp, name: string, Country][] = [
-  [/\blidl\b/, 'Lidl', 'IT'],
-  [/esselunga/, 'Esselunga', 'IT'],
-  [/\bpam\b/, 'Pam', 'IT'],
-  [/penny market/, 'Penny', 'IT'],
   [/sainsbury/, "Sainsbury's", 'UK'],
   [/waitrose/, 'Waitrose', 'UK'],
   [/\bco-op\b/, 'Co-op', 'UK'],
@@ -192,7 +188,11 @@ const OTHER_SHOPS: [RegExp, name: string, Country][] = [
 ];
 
 function shopIn(lines: string[]): Pick<Receipt, 'storeId' | 'shop' | 'country'> {
-  for (const line of lines.map(without)) {
+  const top = lines.map(without);
+  // The company is often printed below a logo that says less.
+  const exact = STORES.find((s) => s.receipt?.test(top.join(' ').replace(/\s+/g, ' ')));
+  if (exact) return { storeId: exact.id, shop: exact.name, country: exact.country };
+  for (const line of top) {
     for (const [pattern, shop, country] of OTHER_SHOPS) if (pattern.test(line)) return { storeId: null, shop, country };
     const store = STORES.find((s) => new RegExp(String.raw`(?:\b|uni)${s.id}\b`).test(line));
     if (store) return { storeId: store.id, shop: store.name, country: store.country };

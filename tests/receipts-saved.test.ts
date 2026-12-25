@@ -18,7 +18,7 @@ TOTALE     4,52
 24/12/2026`;
 const rows = (text: string) => text.split('\n').map((t) => ({ text: t }));
 const review = (text = TEXT): Promise<Review> => startReview(rows(text), 'IT', TODAY);
-const cost = async (itemKey: string, amount: number, unit: 'g' | 'piece' = 'g', store = 'coop') =>
+const cost = async (itemKey: string, amount: number, unit: 'g' | 'piece' = 'g', store = 'unicoop-firenze') =>
   (await loadPrices(TODAY)).quote(store, { itemKey, amount, unit })?.cost ?? null;
 
 beforeEach(async () => {
@@ -28,7 +28,7 @@ beforeEach(async () => {
 describe('checking a receipt', () => {
   it('is ready to save known products, and asks about the others', async () => {
     const r = await review();
-    expect(r).toMatchObject({ storeId: 'coop', country: 'IT', date: TODAY, total: 452 });
+    expect(r).toMatchObject({ storeId: 'unicoop-firenze', country: 'IT', date: TODAY, total: 452 });
     expect(r.items.map((i) => [i.ingredientId, i.suggestionId, i.save])).toEqual([
       ['banana', null, true], [null, 'passata', false], [null, null, false],
     ]);
@@ -47,7 +47,7 @@ describe('checking a receipt', () => {
 describe('saving a receipt', () => {
   it('records the spending, and only the prices that were approved', async () => {
     await saveReceipt(await review());
-    expect(await loadReceipts()).toMatchObject([{ storeId: 'coop', shop: 'Coop', date: TODAY, pence: 452, country: 'IT' }]);
+    expect(await loadReceipts()).toMatchObject([{ storeId: 'unicoop-firenze', shop: 'Unicoop Firenze', date: TODAY, pence: 452, country: 'IT' }]);
     expect((await loadReceipts())[0]!.lines).toHaveLength(3);
     expect(await cost('banana', 1000)).toBe(150);
     expect(await db.prices.count()).toBe(1);
@@ -82,9 +82,9 @@ describe('saving a receipt', () => {
   });
 
   it('dates the price by the receipt, so an old receipt never replaces a newer price', async () => {
-    await setPrice({ storeId: 'coop', itemKey: 'banana', name: 'Banana', pence: 180, packSize: null, packUnit: 'g', loose: true, type: 'normal', validTo: null }, '2026-12-23');
+    await setPrice({ storeId: 'unicoop-firenze', itemKey: 'banana', name: 'Banana', pence: 180, packSize: null, packUnit: 'g', loose: true, type: 'normal', validTo: null }, '2026-12-23');
     await saveReceipt(await review(TEXT.replace('24/12/2026', '10/12/2026')));
-    const quote = (await loadPrices(TODAY)).offers('coop', { itemKey: 'banana', amount: 1000, unit: 'g' });
+    const quote = (await loadPrices(TODAY)).offers('unicoop-firenze', { itemKey: 'banana', amount: 1000, unit: 'g' });
     expect(quote.map((q) => [q.price.pence, q.price.seenOn])).toContainEqual([180, '2026-12-23']);
     const saved = (await db.prices.toArray()).find((p) => p.receiptId);
     expect(saved).toMatchObject({ seenOn: '2026-12-10', source: 'user' });
@@ -94,20 +94,20 @@ describe('saving a receipt', () => {
     await saveReceipt(await review('COOP\nLIMONI     1,25\n0,500 kg x 2,50 €/kg\nTOTALE   1,25'));
     // The list already takes one lemon as 100 g or so.
     const grams = (await loadIngredients()).byId.get('lemon')!.count!.g;
-    expect(await cost('lemon', 2, 'piece')).toBe(Math.round((2 * grams * 250) / 1000));
+    expect(await cost('lemon', 2, 'piece', 'coop')).toBe(Math.round((2 * grams * 250) / 1000));
   });
 
   it('adds a shop the user had not turned on, so its prices are seen', async () => {
-    expect(activeStores({ ...(await loadSettings()), country: 'IT' }).all).not.toContain('carrefour');
+    expect(activeStores({ ...(await loadSettings()), country: 'IT' }).all).not.toContain('carrefour-express');
     await saveReceipt(await review(TEXT.replace('UNICOOP FIRENZE', 'CARREFOUR EXPRESS')));
-    expect(activeStores({ ...(await loadSettings()), country: 'IT' }).all).toContain('carrefour');
-    expect(await cost('banana', 1000, 'g', 'carrefour')).toBe(150);
+    expect(activeStores({ ...(await loadSettings()), country: 'IT' }).all).toContain('carrefour-express');
+    expect(await cost('banana', 1000, 'g', 'carrefour-express')).toBe(150);
   });
 
   it('keeps only the spending from a shop the app has no prices for', async () => {
-    const r = await review(TEXT.replace('UNICOOP FIRENZE', 'LIDL ITALIA'));
+    const r = await review(TEXT.replace('UNICOOP FIRENZE', 'WAITROSE'));
     await saveReceipt(r);
-    expect(await loadReceipts()).toMatchObject([{ storeId: null, shop: 'Lidl', pence: 452 }]);
+    expect(await loadReceipts()).toMatchObject([{ storeId: null, shop: 'Waitrose', pence: 452 }]);
     expect(await db.prices.count()).toBe(0);
   });
 
@@ -121,7 +121,7 @@ describe('saving a receipt', () => {
 
 describe('a receipt saved by mistake', () => {
   it('takes its prices away with it, and no others', async () => {
-    await setPrice({ storeId: 'coop', itemKey: 'butter', name: 'Butter', pence: 250, packSize: 250, packUnit: 'g', loose: false, type: 'normal', validTo: null }, TODAY);
+    await setPrice({ storeId: 'unicoop-firenze', itemKey: 'butter', name: 'Butter', pence: 250, packSize: 250, packUnit: 'g', loose: false, type: 'normal', validTo: null }, TODAY);
     await saveReceipt(await review());
     const [saved] = await loadReceipts();
     await deleteReceipt(saved!.id);

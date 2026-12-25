@@ -102,9 +102,9 @@ button:disabled { cursor: default; opacity: 0.4; }
 .hero { background: var(--hero); color: var(--on-hero); border-radius: 28px; padding: 16px 20px 20px; display: grid; gap: 12px; }
 .hero :focus-visible { outline-color: var(--lime); }
 .hero-pickers { display: flex; justify-content: space-between; gap: 8px; }
-.pill-select { min-width: 0; }
+.pill-select { display: grid; min-width: 0; }
 .pill-select select {
-  appearance: none; min-height: 44px; max-width: 100%; padding: 0 38px 0 16px; border: 0; border-radius: 999px; font-weight: 600;
+  appearance: none; min-height: 44px; width: 100%; min-width: 0; padding: 0 38px 0 16px; text-overflow: ellipsis; border: 0; border-radius: 999px; font-weight: 600;
   color: var(--on-hero);
   background: rgb(255 255 255 / 0.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f1faf5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center / 18px;
 }
@@ -243,7 +243,12 @@ a.row-main { text-decoration: none; }
 .store-badge[data-store='coop'] { background: #c0262d; }
 .store-badge[data-store='conad'] { background: #a83a12; }
 .store-badge[data-store='eurospin'] { background: #1e4c9a; }
-.store-badge[data-store='carrefour'] { background: #0f5fa8; }
+.store-badge[data-store='carrefour'], .store-badge[data-store='carrefour-express'] { background: #0f5fa8; }
+.store-badge[data-store='unicoop-firenze'] { background: #9c1c4b; }
+.store-badge[data-store='esselunga'] { background: #20437c; }
+.store-badge[data-store='lidl'] { background: #0a4d9c; }
+.store-badge[data-store='pam'] { background: #a3222a; }
+.store-badge[data-store='penny'] { background: #b01f24; }
 .compare { display: grid; gap: 10px; }
 .compare > li { padding: 14px 16px; display: grid; gap: 8px; justify-items: start; }
 .compare > .current { outline: 2px solid var(--good); outline-offset: -2px; }
@@ -262,7 +267,7 @@ a.row-main { text-decoration: none; }
 .store > .price-form + .button { margin: 8px; }
 .store-row { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 56px; padding: 8px 10px; border: 0; background: none; text-align: left; }
 .store-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.store-text .badge { margin-left: 8px; }
+.store-text .name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .cost { flex: none; display: grid; justify-items: end; font-weight: 700; font-variant-numeric: tabular-nums; }
 .cost.none { font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .price-form { display: grid; gap: 14px; }
@@ -375,6 +380,8 @@ a.row-main { text-decoration: none; }
 .list-row:disabled { opacity: 1; }
 .own li, .store-settings li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
 .store-settings li { flex-wrap: wrap; gap: 0 12px; }
+.store-settings .check { padding: 8px 0; }
+.store-settings small { display: block; color: var(--muted); }
 .store-settings li + li { border-top: 1px solid var(--line); }
 
 /* Receipts and spending */
