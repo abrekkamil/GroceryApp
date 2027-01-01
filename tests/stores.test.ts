@@ -1,17 +1,26 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/data/db';
+import { fetchFound } from '../src/data/found';
 import { loadPrices, setPrice } from '../src/data/prices';
 import { activeStores, loadSettings, saveSetting, turnCard, turnStore } from '../src/data/store';
 import { compareStores } from '../src/domain/compare';
 import { PriceBook } from '../src/domain/pricing';
 import { parseReceipt } from '../src/domain/receipt';
 import { firstStores, storeById, storesIn } from '../src/domain/stores';
-import { UNICOOP_FIRENZE } from '../src/domain/unicoopFirenze';
+import { readFound } from '../src/domain/found';
+import { pricesIn, UNICOOP_FIRENZE } from '../src/domain/unicoopFirenze';
+import { FIRENZE_PRODUCTS } from '../src/domain/unicoopFirenzeProducts';
+import { kindOf } from '../scripts/unicoopFirenze';
 import { ingredientsById } from './helpers';
 
 const TODAY = '2026-12-24';
 const FIRENZE = 'unicoop-firenze';
+/** The prices of 24 December 2026. The published ones change every week, so no test counts on them. */
+const FOUND = readFound(JSON.parse(readFileSync('tests/fixtures/unicoop-firenze.json', 'utf8')))!;
+const PRICES = pricesIn(FOUND);
+const bringPrices = () => fetchFound(async () => new Response(JSON.stringify(FOUND)));
 
 describe('the stores to choose from', () => {
   it('keeps co-operatives and shop sizes with their own prices apart', () => {
@@ -68,26 +77,33 @@ describe('the shop on a receipt', () => {
 });
 
 describe('the prices found at Unicoop Firenze', () => {
-  const book = (today = TODAY) => new PriceBook({ ...UNICOOP_FIRENZE, choices: [], cards: [], today });
+  const book = (today = TODAY) => new PriceBook({ products: UNICOOP_FIRENZE, prices: PRICES, choices: [], cards: [], today });
   const cost = (itemKey: string, amount: number | null, unit: 'g' | 'ml' | 'piece' | 'pack' | null, today?: string) =>
     book(today).quote(FIRENZE, { itemKey, amount, unit })?.cost ?? null;
 
   it('covers what is bought most, and each has a source, a date and a unit the list can use', () => {
     const ids = new Set<string>();
-    for (const p of UNICOOP_FIRENZE.products) {
+    for (const p of UNICOOP_FIRENZE) {
       expect(ids.has(p.id), p.id).toBe(false);
       ids.add(p.id);
       expect(p.storeId).toBe(FIRENZE);
       expect(ingredientsById.get(p.itemKey)?.base, p.id).toBe(p.gPerPiece ? 'piece' : p.packUnit);
       expect(p.loose ? p.packSize === null : p.packSize! > 0, p.id).toBe(true);
-      const prices = UNICOOP_FIRENZE.prices.filter((x) => x.productId === p.id);
+      const prices = PRICES.filter((x) => x.productId === p.id);
       expect(prices.filter((x) => x.type === 'normal'), p.id).toHaveLength(1);
       for (const x of prices) {
         expect(x).toMatchObject({ source: 'online', seenOn: TODAY });
         expect(Number.isInteger(x.pence) && x.pence > 0, p.id).toBe(true);
       }
     }
-    expect(new Set(UNICOOP_FIRENZE.products.map((p) => p.itemKey)).size).toBeGreaterThanOrEqual(60);
+    expect(new Set(UNICOOP_FIRENZE.map((p) => p.itemKey)).size).toBeGreaterThanOrEqual(60);
+  });
+
+  it('looks for each on the page in the unit the list uses', () => {
+    for (const product of FIRENZE_PRODUCTS) {
+      const base = ingredientsById.get(product[0])!.base;
+      expect(kindOf(product), product[1]).toBe(product[3] === 'loose' ? 'g' : base);
+    }
   });
 
   it('prices everyday things as the shop does', () => {
@@ -146,6 +162,7 @@ describe('choosing stores', () => {
   });
 
   it('counts how many products have a price at each', async () => {
+    await bringPrices();
     const before = await loadPrices(TODAY);
     expect(before.pricedAt(FIRENZE)).toBeGreaterThanOrEqual(60);
     expect(before.pricedAt('carrefour-express')).toBe(0);
@@ -184,6 +201,7 @@ describe('choosing stores', () => {
 describe('changing a price', () => {
   it('changes the product that was tapped, when two are the same size', async () => {
     await Promise.all(db.tables.map((t) => t.clear()));
+    await bringPrices();
     const uht = `test-${FIRENZE}-0100723161000`;
     await setPrice({
       storeId: FIRENZE, itemKey: 'milk', productId: uht, name: 'Semi-skimmed milk, 1 l', pence: 105, packSize: 1000,

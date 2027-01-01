@@ -74,15 +74,19 @@ export function SettingsScreen({ settings, part }: { settings: Settings; part?: 
     input.value = '';
   };
 
+  // Drawn in one go. What comes in later pushes the rest down, away from the finger.
+  if (!prices || !own) return null;
+
   const inUse = activeStores(settings).all;
   const pricesAt = (id: string, onlineFrom?: string) => {
-    // The line keeps its place while the prices load.
-    if (!prices) return '\u00a0';
     const n = prices.pricedAt(id);
+    const found = prices.foundOn(id);
+    if (n === 0 && found) return `No prices now. Those found online on ${shortDate(found)} are too old.`;
     if (n === 0) return 'No prices yet. Type them, or save a receipt.';
-    return `${n} ${n === 1 ? 'product has' : 'products have'} a price${onlineFrom ? `, online ones from ${onlineFrom}` : ''}`;
+    const online = found && `Last found online on ${shortDate(found)}${onlineFrom ? ` at ${onlineFrom}` : ''}.`;
+    return `${n} ${n === 1 ? 'product has' : 'products have'} a price. ${online ?? ''}`.trim();
   };
-  const names = own?.names.filter((n) => own.byId.has(n.ingredientId)) ?? [];
+  const names = own.names.filter((n) => own.byId.has(n.ingredientId));
 
   return (
     <>
@@ -156,6 +160,24 @@ export function SettingsScreen({ settings, part }: { settings: Settings; part?: 
       </section>
 
       <section className="card panel">
+        <h2>Detailed list</h2>
+        <Segmented
+          label="Detailed list"
+          value={settings.detailed}
+          options={[
+            ['auto', 'Automatic'],
+            ['always', 'Always'],
+            ['never', 'Never'],
+          ]}
+          onChange={(d) => void saveSetting('detailed', d)}
+        />
+        <p className="hint">
+          A second list with stores, prices and a total. Automatic shows it when a store you use has prices from your
+          receipts, typed by you, or read every week. Otherwise there is one plain list.
+        </p>
+      </section>
+
+      <section className="card panel">
         <h2>Backup</h2>
         <p>
           {space
@@ -181,7 +203,7 @@ export function SettingsScreen({ settings, part }: { settings: Settings; part?: 
         )}
       </section>
 
-      {own && (names.length > 0 || own.added.length > 0) && (
+      {(names.length > 0 || own.added.length > 0) && (
         <section className="card panel">
           <h2>Ingredients you have added</h2>
           <ul className="own">

@@ -278,6 +278,8 @@ export interface Settings {
   stores: Record<Country, string[]>;
   /** Stores whose loyalty card is turned on. */
   cards: string[];
+  /** Whether there is a detailed list. By itself, only where a store in use has prices that are kept up to date. */
+  detailed: 'auto' | 'always' | 'never';
 }
 
 const DEFAULTS: Settings = {
@@ -290,11 +292,13 @@ const DEFAULTS: Settings = {
     IT: firstStores('IT'),
   },
   cards: [],
+  detailed: 'auto',
 };
 
 export async function loadSettings(): Promise<Settings> {
   const rows = await db.settings.toArray();
-  return { ...DEFAULTS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };
+  // The same table keeps a few things that are not settings.
+  return { ...DEFAULTS, ...Object.fromEntries(rows.filter((r) => r.key in DEFAULTS).map((r) => [r.key, r.value])) };
 }
 
 export async function saveSetting<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> {

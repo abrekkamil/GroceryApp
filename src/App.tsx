@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Icon, type IconName } from './components/Icon';
+import { showsDetailed } from './data/prices';
 import { loadSettings, saveSetting } from './data/store';
 import { localDate, weekStart } from './domain/week';
 import { CompareScreen } from './screens/CompareScreen';
@@ -41,14 +42,18 @@ function useRoute(): string[] {
 }
 
 export function App() {
-  const [tab, id] = useRoute();
+  const [asked, id] = useRoute();
   const settings = useLiveQuery(loadSettings);
+  const detailed = useLiveQuery(() => showsDetailed());
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW();
 
-  if (!settings) return null;
+  if (!settings || detailed === undefined) return null;
+
+  const tab = !detailed && (asked === 'detailed' || asked === 'compare') ? 'list' : asked;
+  const tabs = detailed ? TABS : TABS.filter((t) => t.path !== 'detailed');
 
   // Reopen the week the user was planning, unless it is already over.
   const thisWeek = weekStart(localDate());
@@ -58,7 +63,7 @@ export function App() {
   return (
     <>
       <main>
-        {tab === 'list' && <ListScreen {...forWeek} settings={settings} />}
+        {tab === 'list' && <ListScreen {...forWeek} settings={settings} detailed={detailed} />}
         {tab === 'detailed' && <DetailedScreen {...forWeek} settings={settings} />}
         {tab === 'compare' && <CompareScreen {...forWeek} settings={settings} />}
         {tab === 'week' && <WeekScreen {...forWeek} country={settings.country} />}
@@ -83,10 +88,10 @@ export function App() {
       )}
 
       <nav className="tabs" aria-label="Main">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <a key={t.path} href={`#/${t.path}`} aria-current={tab === t.path || (tab === 'compare' && t.path === 'detailed') ? 'page' : undefined}>
             <Icon name={t.icon} />
-            {t.name}
+            {t.path === 'list' && !detailed ? 'List' : t.name}
           </a>
         ))}
       </nav>

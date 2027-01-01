@@ -1,41 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-
-async function addRecipe(page: Page, name: string, lines: string[]) {
-  await page.goto('./#/recipes/new');
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByLabel('Ingredients, one per line').fill(lines.join('\n'));
-  await page.getByRole('button', { name: 'Save recipe' }).click();
-  await expect(page.getByRole('heading', { name: 'Recipes', exact: true })).toBeVisible();
-}
-
-async function plan(page: Page, name: string, day: string) {
-  await page.goto('./#/week');
-  await page.getByRole('button', { name: `Add dinner on ${day}` }).click();
-  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}.* Serves`) }).click();
-  await expect(page.getByRole('link', { name })).toBeVisible();
-}
-
-async function quickAdd(page: Page, ...items: string[]) {
-  await page.goto('./#/list');
-  for (const item of items) {
-    await page.getByLabel('Add an item').fill(item);
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
-  }
-}
-
-/** Moves everything on the quick list to the detailed one, which then opens. */
-async function moveAll(page: Page) {
-  await page.getByRole('link', { name: 'Quick list', exact: true }).click();
-  await page.getByRole('button', { name: /^Move .* to detailed$/ }).click();
-  await expect(page.getByRole('heading', { name: 'Detailed list' })).toBeVisible();
-}
-
-const row = (page: Page, name: string | RegExp) => page.getByRole('checkbox', { name });
-const total = (page: Page) => page.getByRole('region', { name: 'Total' });
+import { addRecipe, bothLists, fits, moveAll, pasteReceipt, plan, quickAdd, row, total } from './helpers';
 
 // The prices found on 23 December 2026 are used for 14 days, so the tests fix the date.
-test.beforeEach(({ page }) => page.clock.setFixedTime(new Date('2026-12-24T10:00:00')));
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-24T10:00:00'));
+  await bothLists(page);
+});
 
 test('two recipes become one list, and ticks are remembered', async ({ page }) => {
   await addRecipe(page, 'Soup', ['3 onions', 'Sale q.b.']);
@@ -294,27 +265,6 @@ test('a backup can be saved and restored on an empty phone', async ({ page, brow
   await expect(other.getByRole('link', { name: /Soup/ })).toBeVisible();
 });
 
-/** Nothing scrolls sideways, and everything that can be tapped is big enough. */
-async function fits(page: Page, screen: string) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow, `${screen} scrolls sideways`).toBeLessThanOrEqual(0);
-  const small = await page
-    .locator('button:visible, nav a:visible, a.button:visible, select:visible')
-    .evaluateAll((all) =>
-      all
-        .map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent, box: e.getBoundingClientRect() }))
-        .filter(({ box }) => box.height < 43.9 || box.width < 43.9)
-        .map(({ name, box }) => `${name} ${box.width}x${box.height}`),
-    );
-  expect(small, screen).toEqual([]);
-  const wrapped = await page
-    .locator('button.button:visible, a.button:visible')
-    .evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().height > 52).map((e) => e.textContent));
-  expect(wrapped, `${screen} has a button on two lines`).toEqual([]);
-}
-
 test('fits a small phone, with targets big enough to tap', async ({ page }) => {
   await addRecipe(page, 'Pasta al forno con melanzane e mozzarella', [
     '400 g rigatoni',
@@ -504,12 +454,6 @@ SHOPPER BIO     0,10
 TOTALE     4,52
 24/12/2026`;
 
-async function pasteReceipt(page: Page, text: string) {
-  await page.goto('./#/spending/new');
-  await page.getByText('Paste the text instead').click();
-  await page.getByLabel('Text of the receipt').fill(text);
-  await page.getByRole('button', { name: 'Read the text' }).click();
-}
 const inItaly = async (page: Page) => {
   await page.goto('./#/detailed');
   await page.getByLabel('Country').selectOption('IT');
@@ -872,4 +816,48 @@ test('water has a price at Unicoop Firenze', async ({ page }) => {
   await expect(firenze).toContainText('Sparkling water, 1.5 l bottle');
   await expect(firenze).toContainText('Found online 24 Dec');
   await expect(firenze).toContainText('€0.30');
+});
+
+test.describe('next week', () => {
+  // Safari's engine lets no test change an answer once the offline copy is in use.
+  test.use({ serviceWorkers: 'block' });
+
+  test('new prices from Unicoop Firenze arrive by themselves, and stay without a signal', async ({ page }) => {
+    await inItaly(page);
+    await page.goto('./#/settings');
+    const box = page.getByRole('checkbox', { name: 'Unicoop Firenze', exact: true });
+    await box.click();
+    await expect(box).toBeChecked();
+    await expect(page.getByText('85 products have a price. Last found online on 24 Dec.')).toBeVisible();
+    await quickAdd(page, '500 g spaghetti', '500 g mushrooms');
+    await moveAll(page);
+    await page.getByLabel('Store').selectOption('Unicoop Firenze');
+    await expect(page.getByRole('button', { name: 'Price of Spaghetti: €1.13' })).toBeVisible();
+    await expect(total(page)).toContainText('€2.61');
+
+    // A week later the shop has other prices, and the offer on mushrooms has ended.
+    const file = JSON.parse(readFileSync('tests/fixtures/unicoop-firenze.json', 'utf8'));
+    file.readOn = '2027-01-01';
+    file.prices['0100314217300'] = { seen: '2027-01-01', normal: 119 };
+    file.prices['0100751031000'] = { seen: '2027-01-01', normal: 268 };
+    const address = '**/prices/unicoop-firenze.json';
+    await page.route(address, (route) => route.fulfill({ json: file }));
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Price of Spaghetti: €1.19' })).toBeVisible();
+    await expect(total(page)).toContainText('€3.87');
+
+    await page.unroute(address);
+    await page.route(address, (route) => route.abort());
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Price of Spaghetti: €1.19' })).toBeVisible();
+  });
+});
+
+test('says so when the prices found online have become too old', async ({ page }) => {
+  await inItaly(page);
+  await page.goto('./#/settings');
+  await expect(page.getByText('85 products have a price. Last found online on 24 Dec.')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2027-01-07T10:00:00'));
+  await page.reload();
+  await expect(page.getByText('No prices now. Those found online on 24 Dec are too old.')).toBeVisible();
 });

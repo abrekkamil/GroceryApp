@@ -165,7 +165,7 @@ for (const { row, seenOn } of [...dated(FOUND, TEST_DAY), ...dated(APPLES, '2026
     const add = (amount: number, type: Price['type'], validTo: string | null) =>
       prices.push({
         id: `${id}-${type}`, productId: id, pence: Math.round(amount * 100),
-        type, source: 'online', seenOn, validTo, createdAt: 0,
+        type, source: 'online', once: true, seenOn, validTo, createdAt: 0,
         ...(f.unsure ? { unsure: true } : {}),
       });
     if (f.offerOnly) add(f.price, 'offer', f.offerOnly.until);

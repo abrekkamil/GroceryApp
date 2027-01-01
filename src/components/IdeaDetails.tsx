@@ -36,7 +36,7 @@ export function IdeaDetails(props: {
         })}
       </ul>
       <p className="hint">
-        These are ordinary home amounts, without a method. You can change them in Recipes once the dish is saved. When you plan it, the ingredients go to your quick list.
+        These are ordinary home amounts, without a method. You can change them in Recipes once the dish is saved. When you plan it, the ingredients go on your list.
       </p>
       {props.children(servings)}
     </>

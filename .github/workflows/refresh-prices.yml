@@ -1,0 +1,45 @@
+name: Refresh prices
+
+# Reads the prices at Unicoop Firenze again, saves them, and publishes the app with them.
+# It needs no key. If the shop refuses, it stops, changes nothing, and shows as failed.
+
+on:
+  schedule:
+    # Every Friday, early in the morning in Italy.
+    - cron: '23 4 * * 5'
+  workflow_dispatch:
+  # A change to this job is tried at once.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/refresh-prices.yml']
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: refresh-prices
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/refresh-prices.ts
+      - name: Save the prices and publish them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- public/prices; then echo 'Nothing new.'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh the prices at Unicoop Firenze' -- public/prices
+          git pull --rebase origin main
+          git push origin HEAD:main
+          # A push made by a job starts no other job, so publishing is asked for.
+          gh workflow run deploy.yml --ref main

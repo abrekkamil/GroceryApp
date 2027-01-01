@@ -1,34 +1,44 @@
 import { PriceBook, type PriceType, type Quote } from '../domain/pricing';
 import { PRICE_TEST } from '../domain/priceTest';
 import type { Unit } from '../domain/types';
-import { UNICOOP_FIRENZE } from '../domain/unicoopFirenze';
+import { pricesIn, UNICOOP_FIRENZE } from '../domain/unicoopFirenze';
 import { localDate } from '../domain/week';
 import { db, newId } from './db';
-import { loadSettings } from './store';
+import { loadFound } from './found';
+import { activeStores, loadSettings } from './store';
 
-/** What was found online, and is part of the app until it looks prices up itself. */
-const ONLINE = {
-  products: [...PRICE_TEST.products, ...UNICOOP_FIRENZE.products],
-  prices: [...PRICE_TEST.prices, ...UNICOOP_FIRENZE.prices],
-};
+/** The products that prices were found for online. */
+const ONLINE = [...PRICE_TEST.products, ...UNICOOP_FIRENZE];
 
 /** Prices the user typed plus those found online, ready to ask for a cost. */
 export async function loadPrices(today: string = localDate()): Promise<PriceBook> {
-  const [products, prices, choices, { cards }, receipts] = await Promise.all([
+  const [products, prices, choices, { cards }, receipts, found] = await Promise.all([
     db.products.toArray(),
     db.prices.toArray(),
     db.productChoices.toArray(),
     loadSettings(),
     db.receipts.toArray(),
+    loadFound(),
   ]);
   const removed = new Set(receipts.filter((r) => r.deletedAt).map((r) => r.id));
   return new PriceBook({
-    products: [...ONLINE.products, ...products],
-    prices: [...ONLINE.prices, ...prices.filter((p) => !p.receiptId || !removed.has(p.receiptId))],
+    products: [...ONLINE, ...products],
+    prices: [
+      ...PRICE_TEST.prices,
+      ...pricesIn(found),
+      ...prices.filter((p) => !p.receiptId || !removed.has(p.receiptId)),
+    ],
     choices: choices.flatMap((c) => (c.productId ? [{ ...c, productId: c.productId }] : [])),
     cards,
     today,
   });
+}
+
+/** Without prices, a second list with stores and totals only gets in the way. */
+export async function showsDetailed(today: string = localDate()): Promise<boolean> {
+  const settings = await loadSettings();
+  if (settings.detailed !== 'auto') return settings.detailed === 'always';
+  return (await loadPrices(today)).keptUpAt(activeStores(settings).all);
 }
 
 export interface PriceInput {
@@ -55,7 +65,7 @@ export async function setPrice(input: PriceInput, today: string = localDate()): 
       .where('[storeId+itemKey]')
       .equals([input.storeId, input.itemKey])
       .toArray();
-    const alike = [...mine, ...ONLINE.products].filter(
+    const alike = [...mine, ...ONLINE].filter(
       (p) =>
         !p.deletedAt &&
         p.storeId === input.storeId &&

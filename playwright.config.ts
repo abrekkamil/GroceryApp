@@ -2,9 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/setup.ts',
   fullyParallel: true,
   workers: 8,
-  timeout: 20_000,
+  // Only to catch a test that hangs. Safari's engine is slow when several run at once.
+  timeout: 40_000,
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure' },
   projects: [

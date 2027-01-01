@@ -4,12 +4,13 @@ A phone web app: save recipes, plan the week, get one combined shopping list wit
 prices at a chosen supermarket in the UK or Italy. The full specification is
 `BRIEF.md` (kept on the owner's computer, not in git). Read it before starting a stage.
 
-**Status (24 December 2026):** built so far: quantities and recipes (Stage 1), the modern
+**Status (26 December 2026):** built so far: quantities and recipes (Stage 1), the modern
 look, "At home", typed prices, stores and comparison (parts of Stages 3 and 5, built early at
 the owner's request), recipe search with built-in dishes, receipts and spending, the quick and
 detailed lists with a choice of products, and sharing (Stage 2), which is live from the repository
 `GroceryApp` and in use by the owner, several lists in one account, kinds of one thing (Gala or
 Pink Lady apples), swiping items, and more Italian stores with prices for Unicoop Firenze.
+Added after that, waiting for the owner's approval: reading the Unicoop Firenze prices again every week.
 Receipts were tested only on imitation photos drawn for the purpose (`e2e/receipt.jpg` is one),
 never on a real one.
 
@@ -19,8 +20,10 @@ never on a real one.
 3. Quick list and detailed list, with products to choose from different stores (built).
 4. Sharing: logins, and several people changing one list (Stage 2 of the brief, built).
    Several lists in one account, kinds of one thing, and swiping items (built).
-5. More Italian stores (live). Next, after approval: keeping online prices fresh (Stage 4), flyer
-   links, loyalty cards.
+5. More Italian stores (live). A weekly read of the Unicoop Firenze prices (built, part of Stage 4).
+   A weekly read of Morrisons was approved, but the shop refuses it (see "Reading store pages").
+6. One plain list where no prices are kept up to date, chosen by the owner on 1 January 2027 (built).
+   Next, after approval: another way to fresh prices for other stores, flyer links, loyalty cards.
 
 ## Commands
 
@@ -33,11 +36,17 @@ never on a real one.
 | Phone-size browser tests (about 2 min) | `npm run test:e2e` (builds a copy in `dist-e2e` first) |
 | Build | `npm run build` |
 | Try the built app | `npm run preview` |
+| Read the Unicoop Firenze prices again (about 7 min, GitHub does it weekly) | `node scripts/refresh-prices.ts` |
 | Redraw icons after editing `public/icon.svg` | `node scripts/make-icons.mjs` |
 
 **Deploy:** push to `main`. `.github/workflows/deploy.yml` tests, builds and publishes
 `dist` to GitHub Pages. The repository's Settings, Pages, Source must be "GitHub Actions".
 The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
+
+**Weekly prices:** `.github/workflows/refresh-prices.yml` runs every Friday, on a push that changes
+it, or by hand (GitHub, Actions, "Refresh prices", Run workflow). It needs no key. It commits
+`public/prices/unicoop-firenze.json` to `main` as `github-actions[bot]` and then starts the deploy,
+so run `git pull --rebase` before pushing. A failed run changes nothing, and its page says why.
 
 **Setting up sharing**, done by the owner, never with a password or secret key in this project:
 
@@ -91,16 +100,21 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
 - **The two lists** are one list of the week's items plus the table `detailed`, which says which
   items have moved on and the store chosen for each. `src/data/lists.ts` moves and picks.
   `ListScreen` is the quick list, `DetailedScreen` the detailed one, `CompareScreen` opens from it.
+  `showsDetailed` in `src/data/prices.ts` says whether there is a detailed list at all.
 - **Swiping:** `SwipeRow` is the gesture, `useRowActions` what it does on both lists, `Toast` the
   message with "Undo". Right ticks the item, and the message offers "I already had it", which puts
   it in "At home" and takes it out of the total. Left deletes.
 - `src/screens/`, `src/components/`: the interface. Routes use the `#` part of the address.
 - `src/domain/priceTest.ts` holds the 120 prices of the owner's test on 23 December 2026, and
   15 of apples found by web search a day later. They follow the normal rules for online prices,
-  so they stop being used on 6 and 7 January 2027. `unicoopFirenze.ts` holds 108 prices of 85
-  products read on that shop's own pages on 24 December 2026, which stop on 7 January 2027. Each row
-  has the shop's product number. Nothing in the app fetches a price yet.
-  Delete both files when Stage 4 brings real look-ups.
+  so they stop being used on 6 and 7 January 2027. Delete it when other stores have real look-ups.
+- **Unicoop Firenze's prices:** `unicoopFirenzeProducts.ts` lists 108 products (85 things) with the
+  shop's numbers and sizes. To follow another product, add a row. `scripts/unicoopFirenze.ts` reads its
+  page, and `public/prices/unicoop-firenze.json` holds the prices. The phone fetches that file from
+  the app's own site when it opens (`src/data/found.ts`) and keeps it in `settings` under
+  `foundOnline`. The file is left out of the offline copy, so new prices never cause "A new version
+  is ready". The scripts run in Node as they are: import with `.ts`, and only types from files that
+  import others.
 - `tests/brief-*.test.ts` hold the brief's own tests. Do not loosen them.
 
 ## Decisions to keep
@@ -127,6 +141,12 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   then no price. No national averages, because there is no real source for them yet.
 - The app picks the cheapest own-brand product that covers the amount. A brand is used only
   when there is no own-brand price, or when the user chose it.
+- **No detailed list without prices.** The owner sees no use in it where prices cannot be kept up to
+  date. By itself it shows only when a store in use has the user's own price (receipt or typed) or
+  one read every week. Prices found a single time (`once`, in `priceTest.ts`) do not count, so the UK
+  starts with one plain "Shopping list" without stores or prices. It then holds the items of both
+  lists, and nothing moves, so the detailed list comes back as it was. Settings has Automatic, Always
+  and Never.
 - **Everything new starts on the quick list**, typed or from a recipe, and shows no price there.
   Only the detailed list counts in the total and the comparison. If an item is already on the
   detailed list, more of it joins it there, and the quick list says so.
@@ -161,6 +181,13 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   so. Otherwise turning on a store without prices would stop every comparison.
 - Settings that hold a list (stores, cards) are changed with `turnStore` and `turnCard`, which start
   from what is saved. Starting from what is on screen lost quick taps.
+- **A price is read only when the whole page fits:** the product's number, the pack the app knows, and
+  the price against the price per kg. Anything not understood, such as a price for members, is
+  skipped. One unreadable page keeps its last price, with its own date, until that is 14 days old. A
+  product no longer sold, or in another size, loses its price at once.
+- **The weekly read is polite:** `robots.txt` first, one page every 3 seconds or as long as the shop asks,
+  an honest name, and it stops at the first refusal. Never make it try again, pretend to be a
+  person, or come from somewhere else.
 - **At home:** a tick records whole packs. "Put away" moves ticked items home, "Cooked" takes
   a meal's ingredients out, and undo puts back exactly what was taken.
 - Food at home goes to the earlier weeks first, so two weeks never count the same food.
@@ -206,7 +233,11 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   Its rows need `updatedAt`, and must be marked as deleted, never removed.
 - `tests/server.ts` runs `supabase/schema.sql` in a real Postgres in memory (PGlite), as Supabase
   would. `e2e/cloud.ts` answers the browser tests with it. No test reaches the real project.
-- Browser tests fix the date at 24 December 2026, because prices expire.
+- Browser tests fix the date at 24 December 2026, because prices expire. All tests use the prices in
+  `tests/fixtures/unicoop-firenze.json`, because the published ones change every week and must never
+  break a deploy.
+- The browser tests of both phones at once need about 8 GB of free memory. With less, some run out of
+  their 20 seconds. Then run one phone at a time (`--project=android`, `--project=iphone`).
 - GitHub Pages puts every project of one account on one web address, and browser storage
   is shared across it. Lessico Drill lives there too. Keep the names `shopping-list`
   (database and cache) unique, and never delete caches that are not ours.
@@ -224,14 +255,25 @@ The repository is `GroceryApp`, and Pages needs it to be public on a free plan.
   user types a price or saves a receipt.
 - **Reading store pages** (checked on 24 December 2026, before Stage 4): Tesco and Asda refuse
   automated visits (403), so leave their pages alone. Aldi's pages open, but its terms forbid
-  automated collection without written consent. Morrisons' pages open, `robots.txt` allows them,
-  and its terms of sale say nothing about it; its website terms were not found. Web search with
-  `allowed_domains`, as in the brief, needs no visit to a store's site.
+  automated collection without written consent. Morrisons refused its product page on 30 December
+  2026 (403, "Request blocked"), so leave its pages alone too, although `robots.txt` allows them and
+  its terms of sale say nothing about it. The terms at `www.morrisons.com` are for `my.morrisons.com`
+  and forbid storing its content in another website. So no UK store can be read every week. Web
+  search with `allowed_domains`, as in the brief, needs no visit to a store's site.
+  Open Prices (Open Food Facts) had 21 UK prices for December 2026, too few to help, and its
+  `robots.txt` closes `/api/` to automated visitors.
   Carrefour Italy refuses automated visits (403), so leave its pages alone. Unicoop Firenze's
   `prenotalaspesa.coopfirenze.it` opens without a login, `robots.txt` allows category and product
-  pages but not search, filters or "Carica altri", and its terms of sale say nothing about automated
-  reading (the last two thirds were only seen in summary). A category page shows 12 products.
+  pages but not search, filters or "Carica altri", and its terms of sale, read in full on 26 December
+  2026, say nothing about automated reading or reuse. A category page shows 12 products. A product's
+  number followed by `.html` leads to its page. An offer shows as the price, with "Prezzo precedente"
+  after it, and no end date.
   Prices in web search results for that shop were old and disagreed (sugar from 0.95 to 1.45, when
   the page said 1.19), so read the page itself.
+- Settings is drawn only when its prices are loaded, and the font is asked for in `index.html`. Text that
+  came in later moved the switches 161 px down, and a tap hit something else.
+- The browser tests turn the detailed list on first (`bothLists` in `e2e/helpers.ts`).
+  `e2e/one-list.spec.ts` is about the app as it starts. Run one phone size at a time: both at once
+  run short of memory and time out.
 - Playwright cannot test offline use in WebKit. Check that on a real iPhone.
 - On an iPhone, Safari and the installed app keep separate data.

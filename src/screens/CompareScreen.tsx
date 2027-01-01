@@ -141,9 +141,9 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
           </section>
 
           <p className="hint">
-            Online prices were found on 23 and 24 December 2026 and are used for 14 days. They were not
-            checked on a shelf. Coop prices are from Unicoop Etruria, Unicoop Firenze prices from its own
-            online shop, and Eurospin prices from its national flyer.
+            Online prices are used for 14 days, and were not checked on a shelf. Those at Unicoop
+            Firenze are read again in its online shop every week. The others were found once, on
+            23 December 2026: Coop prices at Unicoop Etruria, and Eurospin prices in its national flyer.
           </p>
         </>
       )}
@@ -155,6 +155,7 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
           list={list}
           week={week}
           country={country}
+          priced
           remove={remove}
           close={() => setOpen(null)}
         />

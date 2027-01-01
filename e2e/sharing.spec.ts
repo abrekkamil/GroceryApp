@@ -1,5 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import { FakeCloud } from './cloud';
+import { bothLists, row } from './helpers';
 
 const test = base.extend<{ phone: () => Promise<Page> }, { cloud: FakeCloud }>({
   // Starting a database takes a while, so the tests that run after each other share one.
@@ -23,7 +24,7 @@ const test = base.extend<{ phone: () => Promise<Page> }, { cloud: FakeCloud }>({
     await Promise.all(contexts.map((c) => c.close()));
   },
 });
-test.setTimeout(40_000);
+test.setTimeout(60_000);
 
 let people = 0;
 const newEmail = (name: string) => `${name}${++people}@example.com`;
@@ -44,7 +45,6 @@ async function add(page: Page, ...items: string[]) {
   }
 }
 
-const row = (page: Page, name: string | RegExp) => page.getByRole('checkbox', { name });
 const shared = (page: Page) => page.getByRole('link', { name: 'Shared list: Our shopping', exact: true });
 
 /** Ana starts a list with what is on their phone, and Ben joins it from the link. */
@@ -189,6 +189,9 @@ async function change(page: Page, from: string, to: string) {
 
 test('one account can have several lists, each with its own items and people', async ({ phone, cloud }) => {
   const { ana, ben } = await shareWithBen(phone, 'milk');
+  // A new list starts with the settings of the one that is open.
+  await bothLists(ana);
+  await ana.goto('./#/sharing');
   await ana.getByRole('button', { name: 'New list' }).click();
   await ana.getByLabel('Its name').fill('Party');
   // The server knows their name from the first list.

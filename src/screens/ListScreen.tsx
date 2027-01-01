@@ -16,10 +16,12 @@ interface Props {
   week: string;
   setWeek: (week: string) => void;
   settings: Settings;
+  /** Whether there is a detailed list too. If not, this is the only list, with everything on it. */
+  detailed: boolean;
 }
 
 /** The quick list: write things down before they are forgotten, without a store or a price. */
-export function ListScreen({ week, setWeek, settings }: Props) {
+export function ListScreen({ week, setWeek, settings, detailed }: Props) {
   const { country } = settings;
   const list = useWeekList(week, settings);
   const [hideTicked, setHideTicked] = useState(false);
@@ -28,7 +30,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
   const { got, remove, toast } = useRowActions(week, country);
 
   const rows = inShopOrder(list?.rows ?? [], country);
-  const quick = inShopOrder(list?.quick ?? [], country);
+  const quick = inShopOrder([...(list?.quick ?? []), ...(detailed ? [] : (list?.shopping ?? []))], country);
   const toBuy = quick.filter((r) => !isTicked(r));
   const visible = hideTicked ? toBuy : quick;
   const toCheck = rows.filter((r) => r.status.state === 'check');
@@ -37,7 +39,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
 
   const names = (some: typeof rows) => some.map((r) => nameOf(r.line, country)[0]).join(', ');
   const justAdded = rows.filter((r) => added?.week === week && added.itemKeys.includes(r.itemKey));
-  const elsewhere = names(justAdded.filter((r) => r.detailed && r.status.state !== 'at-home'));
+  const elsewhere = names(justAdded.filter((r) => detailed && r.detailed && r.status.state !== 'at-home'));
   const hadIt = names(justAdded.filter((r) => r.status.state === 'at-home'));
 
   const need = (line: ListLine) => void setStatus(week, line.key, 'to-buy', null);
@@ -45,7 +47,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
 
   return (
     <>
-      <Header title="Quick list">
+      <Header title={detailed ? 'Quick list' : 'Shopping list'}>
         <SharingLink />
         <a className="icon-button" href="#/spending" aria-label="Receipts and spending">
           <Icon name="receipt" />
@@ -75,7 +77,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
         <>
           <div className="basket">
             <Basket week={week} rows={quick} hidden={hideTicked} hide={setHideTicked} />
-            {toBuy.length > 0 && (
+            {detailed && toBuy.length > 0 && (
               <button
                 className="button"
                 type="button"
@@ -88,7 +90,9 @@ export function ListScreen({ week, setWeek, settings }: Props) {
               </button>
             )}
           </div>
-          <p className="hint">Swipe right when you have it, or left to delete it. Tap it to choose a store.</p>
+          <p className="hint">
+            Swipe right when you have it, or left to delete it.{detailed && ' Tap it to choose a store.'}
+          </p>
         </>
       )}
 
@@ -194,6 +198,7 @@ export function ListScreen({ week, setWeek, settings }: Props) {
           list={list}
           week={week}
           country={country}
+          priced={detailed}
           remove={remove}
           close={() => setOpen(null)}
         />

@@ -37,6 +37,8 @@ export interface Price {
   unsure?: boolean;
   /** The receipt it was read from. */
   receiptId?: string;
+  /** Found online a single time, and not looked up again. */
+  once?: true;
   createdAt: number;
 }
 
@@ -134,6 +136,30 @@ export class PriceBook {
       ([key, products]) =>
         key.startsWith(`${storeId}|`) && products.some((p) => TIERS.some((tier) => this.priceNow(p, tier) !== null)),
     ).length;
+  }
+
+  /** Whether one of the stores has prices that keep coming: the user's own, or those read every week. */
+  keptUpAt(storeIds: string[]): boolean {
+    return [...this.products].some(
+      ([key, products]) =>
+        storeIds.some((id) => key.startsWith(`${id}|`)) &&
+        products.some((p) =>
+          TIERS.some((tier) => {
+            const price = this.priceNow(p, tier);
+            return price !== null && !price.once;
+          }),
+        ),
+    );
+  }
+
+  /** The last day a price was found online for the store, even if it is now too old to count. */
+  foundOn(storeId: string): string | null {
+    const days = [...this.products]
+      .filter(([key]) => key.startsWith(`${storeId}|`))
+      .flatMap(([, products]) => products.flatMap((p) => this.prices.get(p.id) ?? []))
+      .filter((p) => p.source === 'online')
+      .map((p) => p.seenOn);
+    return days.sort().at(-1) ?? null;
   }
 
   choiceFor(storeId: string, itemKey: string): string | undefined {

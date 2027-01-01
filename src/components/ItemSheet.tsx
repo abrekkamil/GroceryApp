@@ -31,10 +31,12 @@ export function ItemSheet(props: {
   list: ShownList;
   week: string;
   country: Country;
+  /** Whether there is a detailed list, and so products and prices to choose. */
+  priced: boolean;
   remove: (line: ListLine) => Promise<void>;
   close: () => void;
 }) {
-  const { open, list, week, country, remove, close } = props;
+  const { open, list, week, country, priced, remove, close } = props;
   // "Bananas" becomes another line once it has an amount, but it is still the same item.
   const row = list.rows.find((r) => r.line.key === open.key) ?? list.rows.find((r) => r.itemKey === open.itemKey);
   if (!row) return null;
@@ -63,38 +65,40 @@ export function ItemSheet(props: {
     >
       <KindPicker itemKey={itemKey} kind={row.kind} choose={(kind) => void chooseKind(week, itemKey, kind)} />
 
-      <section aria-labelledby="where">
-        <h3 id="where">{detailed ? 'Where to buy' : 'Choose a product'}</h3>
-        {!detailed && <p className="hint">Choosing one moves it to your detailed list.</p>}
-        <ProductChoices
-          key={need.itemKey}
-          name={line.nameEn}
-          need={need}
-          storeIds={list.storeIds}
-          country={country}
-          prices={list.prices}
-          ingredient={list.ingredients.byId.get(line.ingredientId ?? '')}
-          current={detailed ? { storeId, productId: row.quote?.product.id ?? choice ?? null } : null}
-          choose={(chosen) => {
-            void pick(week, itemKey, chosen.storeId, chosen.productId, chosen.itemKey);
-            if (!detailed) close();
-          }}
-          edit={{ start: open.price ? storeId : null, saved: () => open.price && close() }}
-        />
-        {detailed && choice && list.prices.offers(storeId, need).length > 1 && (
-          <button
-            className="button small"
-            type="button"
-            onClick={() => void chooseProduct(storeId, need.itemKey, null)}
-          >
-            Use the cheapest own brand at {storeById.get(storeId)!.name}
-          </button>
-        )}
-      </section>
+      {priced && (
+        <section aria-labelledby="where">
+          <h3 id="where">{detailed ? 'Where to buy' : 'Choose a product'}</h3>
+          {!detailed && <p className="hint">Choosing one moves it to your detailed list.</p>}
+          <ProductChoices
+            key={need.itemKey}
+            name={line.nameEn}
+            need={need}
+            storeIds={list.storeIds}
+            country={country}
+            prices={list.prices}
+            ingredient={list.ingredients.byId.get(line.ingredientId ?? '')}
+            current={detailed ? { storeId, productId: row.quote?.product.id ?? choice ?? null } : null}
+            choose={(chosen) => {
+              void pick(week, itemKey, chosen.storeId, chosen.productId, chosen.itemKey);
+              if (!detailed) close();
+            }}
+            edit={{ start: open.price ? storeId : null, saved: () => open.price && close() }}
+          />
+          {detailed && choice && list.prices.offers(storeId, need).length > 1 && (
+            <button
+              className="button small"
+              type="button"
+              onClick={() => void chooseProduct(storeId, need.itemKey, null)}
+            >
+              Use the cheapest own brand at {storeById.get(storeId)!.name}
+            </button>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="used">
         <h3 id="used">Used in</h3>
-        {!amount && <p className="hint">Say how much you need, such as 1 kg, to see what it costs.</p>}
+        {priced && !amount && <p className="hint">Say how much you need, such as 1 kg, to see what it costs.</p>}
         <ul className="sources">
           {line.sources.map((s, n) => (
             <UsedIn key={s.manualId ?? n} source={s} removed={() => line.sources.length === 1 && close()} />
@@ -103,16 +107,18 @@ export function ItemSheet(props: {
       </section>
 
       <div className="stack">
-        <button
-          className={detailed ? 'button wide' : 'button primary wide'}
-          type="button"
-          onClick={() => {
-            void (detailed ? moveToQuick(week, [itemKey]) : moveToDetailed(week, [itemKey]));
-            close();
-          }}
-        >
-          {detailed ? 'Back to the quick list' : 'Move without choosing'}
-        </button>
+        {priced && (
+          <button
+            className={detailed ? 'button wide' : 'button primary wide'}
+            type="button"
+            onClick={() => {
+              void (detailed ? moveToQuick(week, [itemKey]) : moveToDetailed(week, [itemKey]));
+              close();
+            }}
+          >
+            {detailed ? 'Back to the quick list' : 'Move without choosing'}
+          </button>
+        )}
         {row.status.state === 'to-buy' && (
           <button
             className="button wide"

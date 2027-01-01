@@ -217,6 +217,7 @@ export function DetailedScreen({ week, setWeek, settings }: Props) {
           list={list}
           week={week}
           country={country}
+          priced
           remove={remove}
           close={() => setOpen(null)}
         />
