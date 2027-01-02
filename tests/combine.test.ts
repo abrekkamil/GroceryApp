@@ -38,7 +38,7 @@ describe('combining', () => {
       { name: 'B', servings: 4, lines: ['100 g Dragon Fruit, diced'] },
     ]);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ ingredientId: null, amount: 300, unit: 'g', aisle: 'other' });
+    expect(lines[0]).toMatchObject({ ingredientId: null, amount: 300, unit: 'g', aisle: 'fruit-veg' });
   });
 
   it('says "about" when weights and pieces are mixed', () => {

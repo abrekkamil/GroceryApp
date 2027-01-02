@@ -20,9 +20,10 @@ never on a real one.
 3. Quick list and detailed list, with products to choose from different stores (built).
 4. Sharing: logins, and several people changing one list (Stage 2 of the brief, built).
    Several lists in one account, kinds of one thing, and swiping items (built).
-5. More Italian stores (live). A weekly read of the Unicoop Firenze prices (built, part of Stage 4).
+5. More Italian stores (live). A weekly read of the Unicoop Firenze prices (live, part of Stage 4).
    A weekly read of Morrisons was approved, but the shop refuses it (see "Reading store pages").
-6. One plain list where no prices are kept up to date, chosen by the owner on 1 January 2027 (built).
+6. One plain list where no prices are kept up to date, chosen by the owner on 1 January 2027 (live).
+   Sections for items the app does not know (live since 2 January 2027).
    Next, after approval: another way to fresh prices for other stores, flyer links, loyalty cards.
 
 ## Commands
@@ -76,6 +77,7 @@ so run `git pull --rebase` before pushing. A failed run changes nothing, and its
   list, `status.ts` works out what is still to buy, `ingredients.ts` is the product list
   (over 400, including household goods). `kinds.ts` adds the kinds of some of them, each an
   ingredient of its own with `kindOf`, so that it has its own prices.
+  `sections.ts` guesses the section of the shop for anything that is not in that list.
   `pricing.ts` chooses a price and product (`PriceBook`), `compare.ts` compares stores,
   `rows.ts` joins list, prices and home stock into what the screens show.
   `choices.ts` lists what each store has for one item, and finds products by typing.
@@ -123,6 +125,14 @@ so run `git pull --rebase` before pushing. A failed run changes nothing, and its
   preparation word, the line stays "not recognised" and the app only suggests a match.
   Be careful adding to `DESCRIPTORS` in `match.ts`: "ground" would turn ground ginger
   into fresh ginger.
+- **A section may be guessed, a product never.** Everything outside the product list,
+  such as plain "chicken", used to end up under "Other". `placeOf` goes by the words: the last one that says
+  something in English ("lemon tea" is tea), the first in Italian ("torta di mele" is cake). It is worked
+  out whenever the list is shown, never saved, so a better word list also helps items already there.
+  Such an item still has no product and no price. To add a word, put it in `WORDS`.
+- **The user's choice of section wins.** An unknown item has "Section" in its details. Choosing one
+  makes it an ingredient of the user's own (`chooseAisle`), so every phone that shares the list
+  gets it, and it is remembered.
 - **Kinds.** A line says "apples" until a kind is chosen, on either list. The choice is kept in
   `detailed.kind`, so the line's `key` stays the same. A kind that was typed ("gala apples") is a
   line of its own. "Any kind" can be priced with any of them, but a chosen kind only with its own
@@ -267,7 +277,8 @@ so run `git pull --rebase` before pushing. A failed run changes nothing, and its
   pages but not search, filters or "Carica altri", and its terms of sale, read in full on 26 December
   2026, say nothing about automated reading or reuse. A category page shows 12 products. A product's
   number followed by `.html` leads to its page. An offer shows as the price, with "Prezzo precedente"
-  after it, and no end date.
+  after it, and no end date. "Prodotto non disponibile" means out of stock, with no price on the page, so
+  the last one stays until it is 14 days old. The shop let GitHub in on the first run, 1 January 2027.
   Prices in web search results for that shop were old and disagreed (sugar from 0.95 to 1.45, when
   the page said 1.19), so read the page itself.
 - Settings is drawn only when its prices are loaded, and the font is asked for in `index.html`. Text that

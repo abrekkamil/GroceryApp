@@ -16,6 +16,9 @@ const FIXED: Partial<Record<Unit, ['g' | 'ml', number]>> = {
   tbsp: ['ml', 15],
 };
 
+/** What to store something new in, going by how it was written. */
+export const baseFor = (unit: Unit | null): BaseUnit => (unit && FIXED[unit]?.[0]) ?? 'piece';
+
 export interface Converted {
   amount: number;
   unit: Unit;

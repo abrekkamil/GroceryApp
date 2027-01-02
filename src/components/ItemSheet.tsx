@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { alreadyHave, chooseKind, moveToDetailed, moveToQuick, pick } from '../data/lists';
+import { chooseAisle, choosesAisle } from '../data/names';
 import { chooseProduct } from '../data/prices';
 import { changeManualItem, removeManualItem } from '../data/store';
 import type { ListLine, Source } from '../domain/combine';
 import { formatAmount, formatQuantity } from '../domain/format';
+import { AISLES } from '../domain/ingredients';
 import type { Row } from '../domain/rows';
 import { storeById } from '../domain/stores';
-import type { Country } from '../domain/types';
+import type { AisleId, Country } from '../domain/types';
 import { dayName } from '../domain/week';
 import type { ShownList } from '../screens/useWeekList';
 import { Icon } from './Icon';
@@ -51,7 +53,7 @@ export function ItemSheet(props: {
       close={close}
       title={
         <span className="sheet-title">
-          <Tile id={line.ingredientId} aisle={line.aisle} />
+          <Tile id={line.picture} aisle={line.aisle} />
           <span>
             {name}
             <small>
@@ -105,6 +107,32 @@ export function ItemSheet(props: {
           ))}
         </ul>
       </section>
+
+      {choosesAisle(line) && (
+        <div className="section-choice">
+          <label className="stacked">
+            Section
+            <select
+              value={line.aisle}
+              aria-describedby="section-hint"
+              onChange={async (e) => {
+                // It becomes an item of the user's own, with another key, so this sheet has nothing left to show.
+                await chooseAisle(line, e.target.value as AisleId);
+                close();
+              }}
+            >
+              {AISLES.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="hint" id="section-hint">
+            Where you find it in the shop. The app remembers what you choose.
+          </p>
+        </div>
+      )}
 
       <div className="stack">
         {priced && (

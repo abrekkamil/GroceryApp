@@ -99,7 +99,7 @@ export function ItemRow(props: {
       left={{ icon: 'bin', text: 'Delete', act: props.remove }}
     >
       <button type="button" className="row-main" aria-label={`Details of ${name}`} onClick={() => props.open(false)}>
-        <Tile id={line.ingredientId} aisle={line.aisle} />
+        <Tile id={line.picture} aisle={line.aisle} />
         <span className="row-text">
           <span className="name">{name}</span>
           {second && <span className="from">{second}</span>}

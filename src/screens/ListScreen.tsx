@@ -126,7 +126,7 @@ export function ListScreen({ week, setWeek, settings, detailed }: Props) {
                   right={{ icon: 'home', text: 'Have it', act: () => have(line) }}
                   left={{ icon: 'bin', text: 'Delete', act: () => remove(line) }}
                 >
-                  <Tile id={line.ingredientId} aisle={line.aisle} />
+                  <Tile id={line.picture} aisle={line.aisle} />
                   <div className="row-text">
                     <span className="name">{name}</span>
                     {second && <span className="from">{second}</span>}
@@ -155,7 +155,7 @@ export function ListScreen({ week, setWeek, settings, detailed }: Props) {
           <ul className="card rows">
             {atHome.map(({ line }) => (
               <li key={line.key} className="row">
-                <Tile id={line.ingredientId} aisle={line.aisle} />
+                <Tile id={line.picture} aisle={line.aisle} />
                 <div className="row-text">
                   <span className="name">{nameOf(line, country)[0]}</span>
                   <span className="from">{amountText(line) || 'To taste'}</span>
@@ -177,7 +177,7 @@ export function ListScreen({ week, setWeek, settings, detailed }: Props) {
           <ul className="card rows">
             {leftOut.map(({ line }) => (
               <li key={line.key} className="row">
-                <Tile id={line.ingredientId} aisle={line.aisle} />
+                <Tile id={line.picture} aisle={line.aisle} />
                 <div className="row-text">
                   <span className="name">{nameOf(line, country)[0]}</span>
                   <span className="from">{amountText(line) || 'To taste'}</span>

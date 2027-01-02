@@ -1,8 +1,10 @@
-import { INGREDIENTS } from '../domain/ingredients';
+import type { ListLine } from '../domain/combine';
+import { ingredientById, INGREDIENTS } from '../domain/ingredients';
 import { itemKeyOf } from '../domain/home';
+import { nameKey } from '../domain/match';
 import { parseLine, parseRecipeText } from '../domain/parse';
 import type { AisleId, BaseUnit, Unit } from '../domain/types';
-import { convert } from '../domain/units';
+import { baseFor, convert } from '../domain/units';
 import { db, newId } from './db';
 import { putStock } from './home';
 import { loadIngredients } from './store';
@@ -37,6 +39,29 @@ export async function addIngredient(input: {
   });
   await readAgain();
   return id;
+}
+
+/** Whether the user says where it goes in the shop. The app knows that of its own products. */
+export const choosesAisle = (line: Pick<ListLine, 'ingredientId'>): boolean =>
+  !line.ingredientId || !ingredientById.has(line.ingredientId);
+
+/** Puts something in the section the user chose, now and whenever it is typed again. */
+export async function chooseAisle(line: Pick<ListLine, 'ingredientId' | 'nameEn' | 'unit'>, aisle: AisleId): Promise<void> {
+  if (!choosesAisle(line)) return;
+  if (line.ingredientId) {
+    await db.ingredients.update(line.ingredientId, { aisle, updatedAt: Date.now() });
+    return;
+  }
+  // "Dulse, dried" is dulse.
+  const en = line.nameEn.split(/[,(]/)[0]!.trim() || line.nameEn;
+  const id = await addIngredient({
+    en: en.charAt(0).toUpperCase() + en.slice(1),
+    it: '',
+    aisle,
+    base: baseFor(line.unit),
+    cupboard: false,
+  });
+  if (nameKey(line.nameEn) !== nameKey(en)) await addIngredientName(line.nameEn, id);
 }
 
 export async function removeIngredientName(id: string): Promise<void> {

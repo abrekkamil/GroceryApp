@@ -1,5 +1,6 @@
 import { AISLES } from './ingredients';
 import { nameKey } from './match';
+import { placeOf } from './sections';
 import type { AisleId, Ingredient, ManualItem, Meal, ParsedLine, Recipe, RecipeItem, Unit } from './types';
 import { convert } from './units';
 
@@ -20,7 +21,10 @@ export interface ListLine {
   ingredientId: string | null;
   nameEn: string;
   nameIt: string | null;
+  /** Guessed from the words when the item is not known. */
   aisle: AisleId;
+  /** The product whose picture it gets. */
+  picture: string | null;
   /** Null when no recipe gives a quantity. */
   amount: number | null;
   unit: Unit | null;
@@ -67,12 +71,14 @@ export function combine({ recipes, items, meals, manual, ingredients }: CombineI
   const newGroup = (item: ParsedLine, unit: Unit | null): Group => {
     const ingredient = item.ingredientId ? ingredients.get(item.ingredientId) : undefined;
     const cupboard = ingredient?.cupboard ?? false;
+    const place = ingredient ? { aisle: ingredient.aisle, like: ingredient.id } : placeOf(item.name);
     return {
       key: `${groupId(item)}:${unit ?? 'none'}`,
       ingredientId: ingredient?.id ?? null,
       nameEn: ingredient?.en ?? item.name,
       nameIt: ingredient?.it ?? null,
-      aisle: ingredient?.aisle ?? 'other',
+      aisle: place.aisle,
+      picture: place.like,
       amount: null,
       unit,
       count: null,

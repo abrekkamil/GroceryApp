@@ -119,7 +119,7 @@ export function CompareScreen({ week, setWeek, settings }: Props) {
                 return (
                   <li key={row.line.key} className="row">
                     <button type="button" className="row-main" onClick={() => setOpen(openItem(row))}>
-                      <Tile id={row.line.ingredientId} aisle={row.line.aisle} />
+                      <Tile id={row.line.picture} aisle={row.line.aisle} />
                       <span className="row-text">
                         <span className="name">{nameOf(row.line, country)[0]}</span>
                         <span className={cheapest ? 'good' : 'from'}>

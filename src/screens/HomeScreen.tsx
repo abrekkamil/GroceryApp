@@ -8,11 +8,13 @@ import { loadIngredients } from '../data/store';
 import { formatQuantity } from '../domain/format';
 import type { StockItem } from '../domain/home';
 import { AISLES } from '../domain/ingredients';
+import { placeOf } from '../domain/sections';
 import type { AisleId, Country } from '../domain/types';
 import { localDate, shortDate } from '../domain/week';
 
 interface Item extends StockItem {
   aisle: AisleId;
+  picture: string | null;
   title: string;
   second: string | null;
 }
@@ -26,7 +28,8 @@ export function HomeScreen({ country }: { country: Country }) {
       .map((s) => {
         const ingredient = s.ingredientId ? byId.get(s.ingredientId) : undefined;
         const [title, second] = namesFor(ingredient?.en ?? s.name, ingredient?.it ?? null, country);
-        return { ...s, title, second, aisle: ingredient?.aisle ?? 'other' };
+        const place = ingredient ? { aisle: ingredient.aisle, like: ingredient.id } : placeOf(s.name);
+        return { ...s, title, second, aisle: place.aisle, picture: place.like };
       })
       .sort((a, b) => a.title.localeCompare(b.title, 'en-GB'));
   }, [country]);
@@ -50,7 +53,7 @@ export function HomeScreen({ country }: { country: Country }) {
                 aria-label={`Change ${item.title}`}
                 onClick={() => setOpen(item.key)}
               >
-                <Tile id={item.ingredientId} aisle={item.aisle} />
+                <Tile id={item.picture} aisle={item.aisle} />
                 <span className="row-text">
                   <span className="name">{item.title}</span>
                   {item.second && <span className="from">{item.second}</span>}
@@ -118,7 +121,7 @@ function StockSheet({ item, close }: { item: Item; close: () => void }) {
       close={close}
       title={
         <span className="sheet-title">
-          <Tile id={item.ingredientId} aisle={item.aisle} />
+          <Tile id={item.picture} aisle={item.aisle} />
           <span>{item.title}</span>
         </span>
       }

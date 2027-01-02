@@ -2,7 +2,9 @@ import { useId, useState } from 'react';
 import { addIngredient, addIngredientName } from '../data/names';
 import type { Ingredients } from '../data/store';
 import { AISLES } from '../domain/ingredients';
+import { placeOf } from '../domain/sections';
 import type { AisleId, BaseUnit, ParsedLine } from '../domain/types';
+import { baseFor } from '../domain/units';
 import { capital } from './controls';
 
 interface Props {
@@ -79,14 +81,8 @@ function NewForm({ item }: { item: ParsedLine }) {
   const id = useId();
   const [en, setEn] = useState(capital(item.name));
   const [it, setIt] = useState('');
-  const [aisle, setAisle] = useState<AisleId>('other');
-  const [base, setBase] = useState<BaseUnit>(
-    ['ml', 'cl', 'dl', 'l', 'tsp', 'tbsp'].includes(item.unit ?? '')
-      ? 'ml'
-      : ['g', 'kg', 'etto', 'oz', 'lb'].includes(item.unit ?? '')
-        ? 'g'
-        : 'piece',
-  );
+  const [aisle, setAisle] = useState<AisleId>(() => placeOf(item.name).aisle);
+  const [base, setBase] = useState<BaseUnit>(() => baseFor(item.unit));
   const [cupboard, setCupboard] = useState(false);
 
   const save = async () => {
@@ -102,7 +98,7 @@ function NewForm({ item }: { item: ParsedLine }) {
       <input id={`${id}-en`} value={en} onChange={(e) => setEn(e.target.value)} />
       <label htmlFor={`${id}-it`}>Italian name (optional)</label>
       <input id={`${id}-it`} value={it} onChange={(e) => setIt(e.target.value)} lang="it" />
-      <label htmlFor={`${id}-aisle`}>Aisle</label>
+      <label htmlFor={`${id}-aisle`}>Section</label>
       <select id={`${id}-aisle`} value={aisle} onChange={(e) => setAisle(e.target.value as AisleId)}>
         {AISLES.map((a) => (
           <option key={a.id} value={a.id}>

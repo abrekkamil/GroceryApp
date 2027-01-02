@@ -98,3 +98,30 @@ test('nothing in Settings moves away from the finger while it loads', async ({ p
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => (window as unknown as { places: number[] }).places)).toHaveLength(1);
 });
+
+test('everyday words go to their section, and any other can be given one', async ({ page }) => {
+  await quickAdd(page, 'chicken', 'fruit', 'lemon tea', 'meat', 'plasters', 'vegetables', 'dulse');
+  const section = (name: RegExp) => page.locator('section', { has: page.getByRole('heading', { level: 2, name }) });
+  await expect(section(/^Fruit and vegetables 2$/)).toContainText(/Fruit.*Vegetables/);
+  await expect(section(/^Meat and fish 2$/)).toContainText(/Chicken.*Meat/);
+  await expect(section(/^Drinks 1$/)).toContainText('Lemon tea');
+  await expect(section(/^Household and toiletries 1$/)).toContainText('Plasters');
+  await expect(section(/^Other 1$/)).toContainText('Dulse');
+
+  await row(page, 'Dulse').click();
+  await page.getByRole('button', { name: 'Details of Dulse' }).click();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await fits(page, 'the details with a choice of section');
+  await page.getByRole('dialog').getByLabel('Section').selectOption('Fruit and vegetables');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(section(/^Other/)).toHaveCount(0);
+  await expect(section(/^Fruit and vegetables 3$/)).toContainText('Dulse');
+  await expect(row(page, 'Dulse')).toBeChecked();
+
+  await page.reload();
+  await expect(section(/^Fruit and vegetables 3$/)).toContainText('Dulse');
+  // A product the app knows has its section already.
+  await quickAdd(page, 'butter');
+  await page.getByRole('button', { name: 'Details of Butter' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Section')).toHaveCount(0);
+});

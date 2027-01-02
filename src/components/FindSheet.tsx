@@ -136,7 +136,7 @@ export function FindSheet(props: { list: ShownList; week: string; country: Count
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? '' : line.key)}
                 >
-                  <Tile id={line.ingredientId} aisle={line.aisle} />
+                  <Tile id={line.picture} aisle={line.aisle} />
                   <span className="row-text">
                     <span className="name">{name}</span>
                     {second && <span className="from">{second}</span>}

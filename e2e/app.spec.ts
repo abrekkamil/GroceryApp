@@ -227,7 +227,7 @@ test('a new ingredient can be saved with both names', async ({ page }) => {
   await page.getByLabel('Ingredients, one per line').fill('200 g dragon fruit\n100 g di pitaya');
   await page.getByRole('button', { name: 'Save as new' }).first().click();
   await page.getByLabel('Italian name (optional)').fill('Pitaya');
-  await page.getByLabel('Aisle').selectOption('Fruit and vegetables');
+  await page.getByLabel('Section').selectOption('Fruit and vegetables');
   await page.getByRole('button', { name: 'Save ingredient' }).click();
   await expect(page.getByText('Every ingredient was recognised.')).toBeVisible();
 });
